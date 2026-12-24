@@ -4,9 +4,10 @@ using StatisticsAnalysisTool.Network;
 
 internal sealed record Row(string Name, double Damage, double Dps, double Heal);
 
-internal sealed class DamageMeter
+internal sealed partial class DamageMeter
 {
     private readonly object _sync = new();
+    private readonly Dictionary<(string Looter, int Item), long> _loot = new();
     private readonly Dictionary<Guid, string> _party = new();
     private string _self = "";
     private long? _selfId;
@@ -27,6 +28,7 @@ internal sealed class DamageMeter
         lock (_sync)
         {
             _stats.Clear();
+            _loot.Clear();
             _fame = _silver = _credits = _challenge = 0;
             _start = null;
         }
@@ -38,6 +40,8 @@ internal sealed class DamageMeter
         {
             UpdateParty(code, p);
             UpdateGains(code, p);
+            AddLoot(code, p);
+            TrackContainers(code, p);
         }
 
         if (code == EventCodes.NewCharacter && p.TryGetValue(0, out var id) && p.TryGetValue(1, out var name))
@@ -63,6 +67,12 @@ internal sealed class DamageMeter
     {
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
         _players.Clear(); // les identifiants changent d'une zone à l'autre
+        lock (_sync)
+        {
+            _items.Clear();
+            _lootSources.Clear();
+            _container = null;
+        }
         _players[Long(id)] = name.ToString()!;
         lock (_sync)
         {
@@ -97,6 +107,27 @@ internal sealed class DamageMeter
         {
             var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
             return (_challenge, _challenge / hours);
+        }
+    }
+
+    // Objets ramassés (le silver, paramètre 3, est compté à part).
+    private void AddLoot(EventCodes code, Dictionary<byte, object> p)
+    {
+        if (code != EventCodes.OtherGrabbedLoot || (p.TryGetValue(3, out var silver) && silver is true)) return;
+        if (!p.TryGetValue(2, out var looter) || !p.TryGetValue(4, out var item)) return;
+                var quantity = p.TryGetValue(5, out var q) ? Long(q) : 1;
+        Record(looter.ToString()!, (int)Long(item), quantity, false);
+    }
+
+    public List<(string Looter, int Item, long Quantity)> Loot()
+    {
+        lock (_sync)
+        {
+            return _loot
+                .Where(x => !PartyOnly || x.Key.Looter == _self || _party.ContainsValue(x.Key.Looter))
+                .Select(x => (x.Key.Looter, x.Key.Item, x.Value))
+                .OrderBy(x => x.Looter)
+                .ToList();
         }
     }
 

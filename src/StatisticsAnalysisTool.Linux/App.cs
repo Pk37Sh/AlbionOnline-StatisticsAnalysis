@@ -28,12 +28,13 @@ internal sealed class App : Application
 internal sealed class MeterWindow : Window
 {
     private readonly StackPanel _rows = new() { Spacing = 6 };
+    private readonly TextBlock _loot = new() { TextWrapping = TextWrapping.Wrap };
 
     public MeterWindow(DamageMeter meter)
     {
         Title = "Albion - Damage meter";
         Width = 480;
-        Height = 400;
+        Height = 600;
 
         var reset = new Button { Content = "Remise à zéro", HorizontalAlignment = HorizontalAlignment.Left };
         reset.Click += (_, _) => meter.Reset();
@@ -43,6 +44,7 @@ internal sealed class MeterWindow : Window
 
         var gains = new TextBlock { FontSize = 15, FontWeight = FontWeight.Bold };
 
+        _ = Task.Run(ItemNames.LoadAsync);
         var error = Capture.Start(meter);
         var status = new TextBlock
         {
@@ -56,7 +58,7 @@ internal sealed class MeterWindow : Window
             {
                 Margin = new Thickness(12),
                 Spacing = 10,
-                Children = { status, gains, reset, partyOnly, Line("Joueur", "Dégâts", "DPS", "Soins", FontWeight.Bold), _rows }
+                Children = { status, gains, reset, partyOnly, Line("Joueur", "Dégâts", "DPS", "Soins", FontWeight.Bold), _rows, new TextBlock { Text = "Loot", FontWeight = FontWeight.Bold }, _loot }
             }
         };
 
@@ -69,6 +71,7 @@ internal sealed class MeterWindow : Window
             gains.Text += $"\nCrédits de renommée : {c.Total:N0}  ({c.PerHour:N0}/h)";
             var d = meter.Challenge();
             gains.Text += $"\nPoints de Défi : {d.Total:N0}  ({d.PerHour:N0}/h)";
+            _loot.Text = string.Join("\n", meter.Loot().Select(l => $"{l.Looter} : {l.Quantity} × {ItemNames.Get(l.Item)}"));
             _rows.Children.Clear();
             foreach (var row in meter.Snapshot())
             {
