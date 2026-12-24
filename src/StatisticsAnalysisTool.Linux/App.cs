@@ -67,6 +67,8 @@ internal sealed class MeterWindow : Window
             gains.Text = $"Fame : {g.Fame:N0}  ({g.FamePerHour:N0}/h)\nSilver : {g.Silver:N0}  ({g.SilverPerHour:N0}/h)";
             var c = meter.Credits();
             gains.Text += $"\nCrédits de renommée : {c.Total:N0}  ({c.PerHour:N0}/h)";
+            var d = meter.Challenge();
+            gains.Text += $"\nPoints de Défi : {d.Total:N0}  ({d.PerHour:N0}/h)";
             _rows.Children.Clear();
             foreach (var row in meter.Snapshot())
             {

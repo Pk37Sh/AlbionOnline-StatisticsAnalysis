@@ -10,7 +10,7 @@ internal sealed class DamageMeter
     private readonly Dictionary<Guid, string> _party = new();
     private string _self = "";
     private long? _selfId;
-    private double _fame, _silver, _credits;
+    private double _fame, _silver, _credits, _challenge;
     private DateTime? _start;
     public volatile bool PartyOnly = true;
     private sealed class Stats
@@ -27,7 +27,7 @@ internal sealed class DamageMeter
         lock (_sync)
         {
             _stats.Clear();
-            _fame = _silver = _credits = 0;
+            _fame = _silver = _credits = _challenge = 0;
             _start = null;
         }
     }
@@ -91,6 +91,15 @@ internal sealed class DamageMeter
         }
     }
 
+    public (double Total, double PerHour) Challenge()
+    {
+        lock (_sync)
+        {
+            var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
+            return (_challenge, _challenge / hours);
+        }
+    }
+
     private void UpdateGains(EventCodes code, Dictionary<byte, object> p)
     {
         if (code == EventCodes.UpdateFame)
@@ -100,6 +109,7 @@ internal sealed class DamageMeter
             if (fame <= 0) return;
             _start ??= DateTime.UtcNow;
             _fame += fame;
+            _challenge += Fixed(p, 3); // Points de Défi (nombre entre parenthèses, hors bonus)
         }
         else if (code == EventCodes.UpdateReSpecPoints && p.ContainsKey(0))
         {
