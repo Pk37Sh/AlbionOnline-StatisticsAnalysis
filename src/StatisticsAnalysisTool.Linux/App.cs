@@ -41,6 +41,8 @@ internal sealed class MeterWindow : Window
         var partyOnly = new CheckBox { Content = "Mon groupe seulement", IsChecked = meter.PartyOnly };
         partyOnly.IsCheckedChanged += (_, _) => meter.PartyOnly = partyOnly.IsChecked == true;
 
+        var gains = new TextBlock { FontSize = 15, FontWeight = FontWeight.Bold };
+
         var error = Capture.Start(meter);
         var status = new TextBlock
         {
@@ -54,13 +56,15 @@ internal sealed class MeterWindow : Window
             {
                 Margin = new Thickness(12),
                 Spacing = 10,
-                Children = { status, reset, partyOnly, Line("Joueur", "Dégâts", "DPS", "Soins", FontWeight.Bold), _rows }
+                Children = { status, gains, reset, partyOnly, Line("Joueur", "Dégâts", "DPS", "Soins", FontWeight.Bold), _rows }
             }
         };
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
         {
+            var g = meter.Gains();
+            gains.Text = $"Fame : {g.Fame:N0}  ({g.FamePerHour:N0}/h)\nSilver : {g.Silver:N0}  ({g.SilverPerHour:N0}/h)";
             _rows.Children.Clear();
             foreach (var row in meter.Snapshot())
             {

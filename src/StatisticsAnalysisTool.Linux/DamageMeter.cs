@@ -9,6 +9,9 @@ internal sealed class DamageMeter
     private readonly object _sync = new();
     private readonly Dictionary<Guid, string> _party = new();
     private string _self = "";
+    private long? _selfId;
+    private double _fame, _silver;
+    private DateTime? _start;
     public volatile bool PartyOnly = true;
     private sealed class Stats
     {
@@ -21,12 +24,21 @@ internal sealed class DamageMeter
 
     public void Reset()
     {
-        lock (_sync) _stats.Clear();
+        lock (_sync)
+        {
+            _stats.Clear();
+            _fame = _silver = 0;
+            _start = null;
+        }
     }
 
     public void OnEvent(EventCodes code, Dictionary<byte, object> p)
     {
-        lock (_sync) UpdateParty(code, p);
+        lock (_sync)
+        {
+            UpdateParty(code, p);
+            UpdateGains(code, p);
+        }
 
         if (code == EventCodes.NewCharacter && p.TryGetValue(0, out var id) && p.TryGetValue(1, out var name))
         {
@@ -52,8 +64,46 @@ internal sealed class DamageMeter
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
         _players.Clear(); // les identifiants changent d'une zone à l'autre
         _players[Long(id)] = name.ToString()!;
-        lock (_sync) _self = name.ToString()!;
+        lock (_sync)
+        {
+            _self = name.ToString()!;
+            _selfId = Long(id);
+            _start ??= DateTime.UtcNow; // le chrono démarre à l'identification du personnage
+        }
     }
+
+    public (double Fame, double FamePerHour, double Silver, double SilverPerHour) Gains()
+    {
+        lock (_sync)
+        {
+            // Au moins une minute, pour éviter des taux absurdes au démarrage.
+            var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
+            return (_fame, _fame / hours, _silver, _silver / hours);
+        }
+    }
+
+    private void UpdateGains(EventCodes code, Dictionary<byte, object> p)
+    {
+        if (code == EventCodes.UpdateFame)
+        {
+            var premium = p.TryGetValue(5, out var flag) && flag is true;
+            var fame = Fixed(p, 2) * (premium ? 1.5 : 1) + Fixed(p, 10); // 10 = fame de la sacoche
+            if (fame <= 0) return;
+            _start ??= DateTime.UtcNow;
+            _fame += fame;
+        }
+        else if (code == EventCodes.TakeSilver && p.TryGetValue(0, out var id) && Long(id) == _selfId)
+        {
+            // Silver net : brut moins les taxes (zone, guilde, alliance).
+            var silver = Math.Max(0, Fixed(p, 3) - Fixed(p, 4) - Fixed(p, 5) - Fixed(p, 6));
+            _start ??= DateTime.UtcNow;
+            _silver += silver;
+        }
+    }
+
+    // Les montants du jeu sont des entiers multipliés par 10 000.
+    private static double Fixed(Dictionary<byte, object> p, byte key) =>
+        p.TryGetValue(key, out var v) ? Double(v) / 10000 : 0;
 
     private void UpdateParty(EventCodes code, Dictionary<byte, object> p)
     {
