@@ -34,6 +34,7 @@ internal sealed partial class DamageMeter
         {
             UpdateParty(code, p);
             if (code == EventCodes.NewRandomDungeonExit && p.TryGetValue(3, out var exit)) SeeDungeonExit(exit.ToString() ?? "");
+            if (code is EventCodes.NewShrine or EventCodes.NewLootChest) SeeDungeonObject(p);
             UpdateGains(code, p);
             AddLoot(code, p);
             AddHarvest(code, p);

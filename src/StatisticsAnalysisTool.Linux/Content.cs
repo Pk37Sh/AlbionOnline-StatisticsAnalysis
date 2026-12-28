@@ -78,6 +78,7 @@ internal sealed partial class DamageMeter
     private string? _content;
     private string? _exitMode; // dernier type de sortie de donjon aperçu
     private bool _inRandomDungeon, _modeKnown;
+    private int _visitStart; // premier enregistrement du donjon en cours
 
     public void SetCluster(string cluster)
     {
@@ -89,6 +90,8 @@ internal sealed partial class DamageMeter
                 if (_inRandomDungeon) return;
                 _inRandomDungeon = true;
                 _modeKnown = false;
+                FlushTime();
+                _visitStart = _history.Count;
                 SetContent(_exitMode ?? Contents.Others);
             }
             else
@@ -100,18 +103,43 @@ internal sealed partial class DamageMeter
         }
     }
 
-    // Les sorties de donjon donnent son type (solo, groupe, avalonien).
+    // Sortie de donjon : dehors, elle sert d'estimation ; dedans, seuls solo et avalonien sont sûrs.
     private void SeeDungeonExit(string name)
     {
-        var mode = name.Contains("AVALON") ? Contents.Avalon
+        var sure = name.Contains("AVALON") ? Contents.Avalon
             : name.Contains("_SOLO") ? Contents.Solo
-            : name.Length > 1 && name[0] == 'T' && char.IsDigit(name[1]) ? Contents.Group
             : null;
-        if (mode is null) return;
-        _exitMode = mode;
-        if (!_inRandomDungeon || _modeKnown) return;
+        if (_inRandomDungeon)
+        {
+            if (sure is not null) ConfirmDungeon(sure);
+        }
+        else if (sure is not null || (name.Length > 1 && name[0] == 'T' && char.IsDigit(name[1])))
+        {
+            _exitMode = sure ?? Contents.Group;
+        }
+    }
+
+    // Autels et coffres du donjon : mêmes indices que DungeonData.GetDungeonMode dans l'original.
+    private void SeeDungeonObject(Dictionary<byte, object> p)
+    {
+        if (!_inRandomDungeon) return;
+        foreach (var name in p.Values.OfType<string>())
+        {
+            if (name.Contains("_SOLO_") || name.Contains("GENERAL_SHRINE_COMBAT_BUFF")) ConfirmDungeon(Contents.Solo);
+            else if (name.Contains("_VETERAN_")) ConfirmDungeon(Contents.Group);
+            else if (name.Contains("AVALON")) ConfirmDungeon(Contents.Avalon);
+        }
+    }
+
+    // Corrige aussi ce qui a été gagné dans ce donjon avant de connaître son type.
+    private void ConfirmDungeon(string mode)
+    {
+        if (_modeKnown) return;
         _modeKnown = true;
+        if (mode == _content) return;
         SetContent(mode);
+        for (var i = _visitStart; i < _history.Count; i++) _history[i] = _history[i] with { W = mode };
+        RewriteHistory();
     }
 
     private void SetContent(string content)

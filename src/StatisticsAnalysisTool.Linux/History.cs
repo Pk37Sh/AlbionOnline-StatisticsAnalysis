@@ -91,16 +91,22 @@ internal sealed partial class DamageMeter
                 _session = DateTime.UtcNow.Ticks;
                 _elapsed = 0;
             }
+            _visitStart -= _history.Take(_visitStart).Count(g => g.S == key);
             _history.RemoveAll(g => g.S == key);
-            _pending.Clear(); // tout est réécrit ci-dessous
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(HistoryFile)!);
-                File.WriteAllLines(HistoryFile + ".tmp", _history.Select(g => JsonSerializer.Serialize(g)));
-                File.Move(HistoryFile + ".tmp", HistoryFile, true);
-            }
-            catch (Exception e) { Console.Error.WriteLine("Suppression impossible : " + e.Message); }
+            RewriteHistory();
         }
+    }
+
+    private void RewriteHistory()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(HistoryFile)!);
+            File.WriteAllLines(HistoryFile + ".tmp", _history.Select(g => JsonSerializer.Serialize(g)));
+            File.Move(HistoryFile + ".tmp", HistoryFile, true);
+            _pending.Clear(); // tout vient d'être écrit
+        }
+        catch (Exception e) { Console.Error.WriteLine("Écriture de l'historique impossible : " + e.Message); }
     }
 
     public Dictionary<string, double> Totals(TimeSpan period, long? session, string? content)
