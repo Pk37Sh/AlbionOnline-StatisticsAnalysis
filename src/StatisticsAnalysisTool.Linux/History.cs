@@ -3,8 +3,8 @@ using System.Text.Json;
 // Historique daté des gains et du temps de jeu : une ligne JSON par événement.
 internal sealed partial class DamageMeter
 {
-    // C = personnage, R = serveur (absents des premiers historiques).
-    private record Gain(DateTime T, string K, double V, long S, string? C = null, string? R = null);
+    // C = personnage, R = serveur, W = type de carte (absents des premiers historiques).
+    private record Gain(DateTime T, string K, double V, long S, string? C = null, string? R = null, string? W = null);
 
     private static readonly string HistoryFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "albion-stats", "history.jsonl");
@@ -35,7 +35,7 @@ internal sealed partial class DamageMeter
     private void Log(string kind, double value)
     {
         if (value <= 0) return;
-        var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server);
+        var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server, _content);
         _history.Add(gain);
         _pending.Add(gain);
     }
@@ -103,18 +103,32 @@ internal sealed partial class DamageMeter
         }
     }
 
-    public Dictionary<string, double> Totals(TimeSpan period, long? session)
+    public Dictionary<string, double> Totals(TimeSpan period, long? session, string? content)
     {
         lock (_sync)
         {
             var from = DateTime.UtcNow - period;
-            var totals = _history
-                .Where(g => g.T >= from && (session is null || g.S == session))
+            var totals = Filtered(from, session, content)
                 .GroupBy(g => g.K)
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.V));
-            if (session is null || session == _session)
+            if ((session is null || session == _session) && (content is null || content == _content))
                 totals["time"] = totals.GetValueOrDefault("time") + _elapsed;
             return totals;
         }
+    }
+
+    private IEnumerable<Gain> Filtered(DateTime from, long? session, string? content) => _history.Where(g =>
+        g.T >= from && (session is null || g.S == session) && (content is null || g.W == content));
+
+    // Gains d'un type (fame, silver) répartis par carte, du plus gros au plus petit.
+    public List<(string Content, double Total)> Sources(string kind, TimeSpan period, long? session, string? content)
+    {
+        lock (_sync)
+            return Filtered(DateTime.UtcNow - period, session, content)
+                .Where(g => g.K == kind)
+                .GroupBy(g => g.W ?? Contents.Others)
+                .Select(g => (g.Key, g.Sum(x => x.V)))
+                .OrderByDescending(x => x.Item2)
+                .ToList();
     }
 }

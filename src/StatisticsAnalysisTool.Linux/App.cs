@@ -44,10 +44,15 @@ internal sealed class MeterWindow : Window
     ];
 
     private readonly DamageMeter _meter;
-    private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 180 };
-    private readonly ComboBox _sessions = new() { Width = 320 };
+    private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
+    private readonly ComboBox _sessions = new() { Width = 270 };
     private List<(long Key, string Label)> _sessionList = new();
     private readonly StackPanel _status = new();
+    private readonly ComboBox _content = new()
+    {
+        ItemsSource = Contents.All.Select(c => c.Name).Prepend("Tout le contenu").ToArray(), SelectedIndex = 0, Width = 180
+    };
+    private readonly Grid _sources = new() { ColumnDefinitions = new ColumnDefinitions("*,*"), Margin = new Thickness(0, 8, 0, 0) };
     private string? _captureError;
     private long? _sessionFilter; // null = toutes les sessions
     private bool _listing;
@@ -82,6 +87,7 @@ internal sealed class MeterWindow : Window
         });
 
         _ = Task.Run(ItemNames.LoadAsync);
+        _ = Task.Run(Contents.LoadAsync);
         _captureError = Capture.Start(meter);
         Icon = new WindowIcon(Asset("sat-icon"));
 
@@ -295,7 +301,16 @@ internal sealed class MeterWindow : Window
 
     private void RefreshCards()
     {
-        var totals = _meter.Totals(Periods[Math.Max(0, _period.SelectedIndex)].Span, _sessionFilter);
+        var period = Periods[Math.Max(0, _period.SelectedIndex)].Span;
+        var content = _content.SelectedIndex > 0 ? Contents.All[_content.SelectedIndex - 1].Name : null;
+        var totals = _meter.Totals(period, _sessionFilter, content);
+
+        _sources.Children.Clear();
+        var fameBox = SourceBox("Principales sources de Fame", "Renommée totale", _meter.Sources("fame", period, _sessionFilter, content));
+        var silverBox = SourceBox("Principales sources de Silver", "Argent total", _meter.Sources("silver", period, _sessionFilter, content));
+        Grid.SetColumn(silverBox, 1);
+        _sources.Children.Add(fameBox);
+        _sources.Children.Add(silverBox);
         var time = TimeSpan.FromSeconds(totals.GetValueOrDefault("time"));
         var hours = Math.Max(1.0 / 60, time.TotalHours);
         Control Gain(string label, string icon, string kind) =>
@@ -319,6 +334,34 @@ internal sealed class MeterWindow : Window
         _gains.Children.Add(duration);
     }
 
+    private static Border SourceBox(string title, string totalLabel, List<(string Content, double Total)> sources)
+    {
+        var total = sources.Sum(s => s.Total);
+        var top = sources.Count > 0 ? sources[0].Total : 1;
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold });
+        static Control Row(string left, string right, double size)
+        {
+            var value = new TextBlock { Text = right, FontSize = size, FontWeight = FontWeight.Bold };
+            DockPanel.SetDock(value, Dock.Right);
+            return new DockPanel { Children = { value, new TextBlock { Text = left, FontSize = 13 } } };
+        }
+
+        foreach (var (name, amount) in sources.Take(6))
+        {
+            var color = Contents.All.FirstOrDefault(c => c.Name == name).Color ?? "#8A949E";
+            panel.Children.Add(Row(name, $"{Short(amount)} ({amount / total:P1})", 13));
+            panel.Children.Add(new ProgressBar
+            {
+                Maximum = top, Value = amount, Height = 5, MinHeight = 5, MinWidth = 0, Foreground = Brush.Parse(color)
+            });
+        }
+        panel.Children.Add(Row(totalLabel, Short(total), 18));
+        return Box(panel);
+    }
+
+    private static string Short(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.##}M" : v >= 1000 ? $"{v / 1000:0.##}K" : $"{v:0}";
+
     private Control Dashboard()
     {
         static Control Filter(string label, Control control) => new StackPanel
@@ -329,13 +372,14 @@ internal sealed class MeterWindow : Window
 
         _sessions.ItemTemplate = new FuncDataTemplate<SessionItem>((item, _) => SessionRow(item));
         _period.SelectionChanged += (_, _) => RefreshCards();
+        _content.SelectionChanged += (_, _) => RefreshCards();
         _sessions.SelectionChanged += (_, _) =>
         {
             if (_listing || _sessions.SelectedIndex < 0) return;
             _sessionFilter = (_sessions.SelectedItem as SessionItem)?.Key;
             RefreshCards();
         };
-        var onMapChange = new CheckBox { Width = 190 };
+        var onMapChange = new CheckBox { Width = 170 };
         onMapChange.IsCheckedChanged += (_, _) => _meter.ResetOnMapChange = onMapChange.IsChecked == true;
         var newSession = new Button { Content = "Réinitialiser", VerticalAlignment = VerticalAlignment.Bottom };
         newSession.Click += (_, _) =>
@@ -349,7 +393,7 @@ internal sealed class MeterWindow : Window
             Children =
             {
                 Filter("Période", _period),
-                Filter("Sommaire", new ComboBox { ItemsSource = new[] { "Tout le contenu" }, SelectedIndex = 0, Width = 160, IsEnabled = false }),
+                Filter("Sommaire", _content),
                 Filter("Session", _sessions),
                 Filter("Réinitialiser la session lors d'un changement de map", onMapChange),
                 newSession
@@ -360,7 +404,7 @@ internal sealed class MeterWindow : Window
         {
             Items =
             {
-                Tab("Tableau de bord", _gains),
+                Tab("Tableau de bord", _gains, _sources),
                 Soon("Butin"),
                 Soon("Combat"),
                 Soon("Economie"),
@@ -394,7 +438,6 @@ internal sealed class MeterWindow : Window
 
     private static Control Card(string label, string icon, double total, double perHour)
     {
-        static string Short(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.##}M" : v >= 1000 ? $"{v / 1000:0.##}K" : $"{v:0}";
         var image = new Image
         {
             Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top,

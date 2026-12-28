@@ -33,6 +33,7 @@ internal sealed partial class DamageMeter
         lock (_sync)
         {
             UpdateParty(code, p);
+            if (code == EventCodes.NewRandomDungeonExit && p.TryGetValue(3, out var exit)) SeeDungeonExit(exit.ToString() ?? "");
             UpdateGains(code, p);
             AddLoot(code, p);
             AddHarvest(code, p);
@@ -63,6 +64,7 @@ internal sealed partial class DamageMeter
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
         if (ResetOnMapChange) NewSession();
         Joined(p.ContainsKey(8)); // 8 = carte
+        if (p.TryGetValue(8, out var cluster)) SetCluster(cluster.ToString() ?? "");
         _players.Clear(); // les identifiants changent d'une zone à l'autre
         lock (_sync)
         {

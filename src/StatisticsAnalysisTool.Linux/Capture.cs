@@ -73,7 +73,10 @@ internal sealed class MeterParser(DamageMeter meter) : PhotonParser
 
     protected override void OnResponse(byte operationCode, short returnCode, string debugMessage, Dictionary<byte, object> parameters)
     {
-        if (parameters.TryGetValue(253, out var value) && (OperationCodes)Convert.ToInt32(value) == OperationCodes.Join) meter.OnJoin(parameters);
+        if (!parameters.TryGetValue(253, out var value)) return;
+        var code = (OperationCodes)Convert.ToInt32(value);
+        if (code == OperationCodes.Join) meter.OnJoin(parameters);
+        else if (code == OperationCodes.ChangeCluster && parameters.TryGetValue(0, out var cluster)) meter.SetCluster(cluster.ToString() ?? "");
     }
 }
 
