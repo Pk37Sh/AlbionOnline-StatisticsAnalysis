@@ -6,6 +6,10 @@ internal static class ItemNames
     private const string Url = "https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/formatted/items.json";
     private static volatile Dictionary<int, string> _names = new();
 
+    private static volatile Dictionary<int, string> _unique = new();
+
+    public static string Unique(int index) => _unique.GetValueOrDefault(index, "");
+
     public static string Get(int index) => _names.TryGetValue(index, out var name) ? name : $"Objet n°{index}";
 
     public static async Task LoadAsync()
@@ -34,11 +38,13 @@ internal static class ItemNames
     {
         using var document = JsonDocument.Parse(File.ReadAllText(file));
         var names = new Dictionary<int, string>();
+        var uniques = new Dictionary<int, string>();
         foreach (var item in document.RootElement.EnumerateArray())
         {
             if (!int.TryParse(item.GetProperty("Index").GetString(), out var index)) continue;
             var unique = item.GetProperty("UniqueName").GetString() ?? "";
             var name = unique;
+            uniques[index] = unique;
             if (item.TryGetProperty("LocalizedNames", out var localized) && localized.ValueKind == JsonValueKind.Object
                 && localized.TryGetProperty("FR-FR", out var french))
             {
@@ -53,6 +59,7 @@ internal static class ItemNames
             }
             names[index] = name;
         }
+        _unique = uniques;
         return names;
     }
 }

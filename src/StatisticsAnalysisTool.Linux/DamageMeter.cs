@@ -23,15 +23,9 @@ internal sealed partial class DamageMeter
     private readonly Dictionary<long, string> _players = new();
     private readonly Dictionary<string, Stats> _stats = new();
 
-    public void Reset()
+    public void Reset() // dégâts et soins seulement
     {
-        lock (_sync)
-        {
-            _stats.Clear();
-            _loot.Clear();
-            _fame = _silver = _credits = _challenge = 0;
-            _start = null;
-        }
+        lock (_sync) _stats.Clear();
     }
 
     public void OnEvent(EventCodes code, Dictionary<byte, object> p)
@@ -41,6 +35,7 @@ internal sealed partial class DamageMeter
             UpdateParty(code, p);
             UpdateGains(code, p);
             AddLoot(code, p);
+            AddHarvest(code, p);
             TrackContainers(code, p);
         }
 
@@ -87,7 +82,7 @@ internal sealed partial class DamageMeter
         lock (_sync)
         {
             // Au moins une minute, pour éviter des taux absurdes au démarrage.
-            var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
+            var hours = Hours;
             return (_fame, _fame / hours, _silver, _silver / hours);
         }
     }
@@ -96,7 +91,7 @@ internal sealed partial class DamageMeter
     {
         lock (_sync)
         {
-            var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
+            var hours = Hours;
             return (_credits, _credits / hours);
         }
     }
@@ -105,7 +100,7 @@ internal sealed partial class DamageMeter
     {
         lock (_sync)
         {
-            var hours = _start is { } start ? Math.Max(1.0 / 60, (DateTime.UtcNow - start).TotalHours) : 1;
+            var hours = Hours;
             return (_challenge, _challenge / hours);
         }
     }
