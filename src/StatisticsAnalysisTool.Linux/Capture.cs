@@ -14,11 +14,11 @@ internal static class Capture
         int linkLength = Pcap.DataLink(handle) switch { 1 => 14, 113 => 16, 276 => 20, _ => -1 };
         if (linkLength < 0) return "Type d'interface non pris en charge.";
 
-        new Thread(() => Run(handle, linkLength, new MeterParser(meter))) { IsBackground = true }.Start();
+        new Thread(() => Run(handle, linkLength, new MeterParser(meter), meter)) { IsBackground = true }.Start();
         return null;
     }
 
-    private static void Run(IntPtr handle, int linkLength, MeterParser parser)
+    private static void Run(IntPtr handle, int linkLength, MeterParser parser, DamageMeter meter)
     {
         int result;
         while ((result = Pcap.Next(handle, out var headerPointer, out var dataPointer)) >= 0)
@@ -41,6 +41,8 @@ internal static class Capture
             int udpLength = udp[4] << 8 | udp[5];
             if (!IsAlbion(source) && !IsAlbion(destination)) continue;
             if (udpLength < 8 || udpLength > udp.Length) continue;
+
+            meter.Seen(IsAlbion(source) ? $"{ip[12]}.{ip[13]}.{ip[14]}." : null);
 
             try
             {

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -9,6 +10,7 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 internal sealed class App : Application
 {
@@ -34,6 +36,7 @@ internal sealed class MeterWindow : Window
     private static readonly (string Label, TimeSpan Span)[] Periods =
     [
         ("10 Minutes", TimeSpan.FromMinutes(10)), ("30 Minutes", TimeSpan.FromMinutes(30)),
+        ("60 dernières minutes", TimeSpan.FromMinutes(60)),
         ("1 Heure", TimeSpan.FromHours(1)), ("3 Heures", TimeSpan.FromHours(3)),
         ("12 Heures", TimeSpan.FromHours(12)), ("24 Heures", TimeSpan.FromHours(24)),
         ("3 Jours", TimeSpan.FromDays(3)), ("7 Jours", TimeSpan.FromDays(7)),
@@ -41,9 +44,11 @@ internal sealed class MeterWindow : Window
     ];
 
     private readonly DamageMeter _meter;
-    private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 9, Width = 130 };
-    private readonly ComboBox _sessions = new() { Width = 220 };
-    private List<long> _sessionKeys = new();
+    private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 180 };
+    private readonly ComboBox _sessions = new() { Width = 320 };
+    private List<(long Key, string Label)> _sessionList = new();
+    private readonly StackPanel _status = new();
+    private string? _captureError;
     private long? _sessionFilter; // null = toutes les sessions
     private bool _listing;
     private readonly DateTime _opened = DateTime.Now;
@@ -77,11 +82,8 @@ internal sealed class MeterWindow : Window
         });
 
         _ = Task.Run(ItemNames.LoadAsync);
-        var status = new TextBlock
-        {
-            Text = Capture.Start(meter) ?? "Capture active.", Foreground = Brush.Parse("#E8B23A"),
-            HorizontalAlignment = HorizontalAlignment.Right, TextWrapping = TextWrapping.Wrap, MaxWidth = 500
-        };
+        _captureError = Capture.Start(meter);
+        Icon = new WindowIcon(Asset("sat-icon"));
 
         var reset = new Button { Content = "Réinitialiser dégâts et soins" };
         reset.Click += (_, _) => meter.Reset();
@@ -111,7 +113,7 @@ internal sealed class MeterWindow : Window
             }
         };
 
-        var title = new StackPanel
+        var titleText = new StackPanel
         {
             Children =
             {
@@ -119,7 +121,16 @@ internal sealed class MeterWindow : Window
                 _name
             }
         };
-        var state = new StackPanel { Children = { status, _clock } };
+        var title = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                new Image { Width = 40, Height = 40, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top, Source = Asset("sat-icon") },
+                titleText
+            }
+        };
+        var state = new StackPanel { Children = { _status, _clock } };
         Grid.SetColumn(state, 1);
         var header = new Grid
         {
@@ -143,6 +154,7 @@ internal sealed class MeterWindow : Window
 
         _name.Text = _meter.Self is { Length: > 0 } self ? self : "Change de zone pour t'identifier";
         _clock.Text = (DateTime.Now - _opened).ToString(@"hh\:mm\:ss");
+        RefreshStatus();
         RefreshSessions();
         RefreshCards();
 
@@ -211,18 +223,74 @@ internal sealed class MeterWindow : Window
         return new DockPanel { Children = { icon, line } };
     }
 
+    private static Bitmap Asset(string name) =>
+        new(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{name}.png")));
+
+    private void RefreshStatus()
+    {
+        _status.Children.Clear();
+        _status.Children.Add(new TextBlock { Text = "STATUT", FontSize = 12, FontWeight = FontWeight.Bold });
+        void Add(bool ok, string text) => _status.Children.Add(new TextBlock
+        {
+            Text = "● " + text, FontSize = 12, FontWeight = FontWeight.Bold,
+            Foreground = Brush.Parse(ok ? "#4CC76A" : "#E8B23A"), TextWrapping = TextWrapping.Wrap, MaxWidth = 400
+        });
+
+        if (_captureError is not null) Add(false, _captureError);
+        Add(_meter.GameData, _meter.GameData ? "Données de jeu détectées" : "En attente des données de jeu");
+        Add(_meter.Server is not null, _meter.Server is { } server ? $"Serveur {server}" : "Serveur non détecté");
+        Add(_meter.CharacterSeen, _meter.CharacterSeen ? $"Personnage {_meter.Self}" : "Personnage non détecté");
+        Add(_meter.LocationSeen, _meter.LocationSeen ? "Emplacement détecté" : "Emplacement non détecté");
+    }
+
+    private sealed record SessionItem(long? Key, string Label);
+
     private void RefreshSessions()
     {
-        var keys = _meter.Sessions();
-        if (_sessions.ItemsSource is not null && keys.SequenceEqual(_sessionKeys)) return;
+        var sessions = _meter.Sessions();
+        if (_sessions.ItemsSource is not null && sessions.SequenceEqual(_sessionList)) return;
         _listing = true;
-        _sessionKeys = keys;
-        _sessions.ItemsSource = keys
-            .Select(k => new DateTime(k, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"))
-            .Prepend("Toutes les Sessions")
-            .ToArray();
-        _sessions.SelectedIndex = _sessionFilter is { } chosen ? keys.IndexOf(chosen) + 1 : 0;
+        _sessionList = sessions;
+        var items = sessions.Select(s => new SessionItem(s.Key, s.Label))
+            .Prepend(new SessionItem(null, "Toutes les Sessions"))
+            .ToList();
+        _sessions.ItemsSource = items;
+        var index = items.FindIndex(i => i.Key == _sessionFilter);
+        if (index < 0) _sessionFilter = null;
+        _sessions.SelectedIndex = Math.Max(0, index);
         _listing = false;
+    }
+
+    // Une ligne du menu Session : libellé et croix de suppression (deux clics).
+    private Control SessionRow(SessionItem? item)
+    {
+        var row = new DockPanel();
+        if (item is null) return row;
+        if (item.Key is { } key)
+        {
+            var delete = new Button { Content = "❌", Background = Brushes.Transparent, Padding = new Thickness(6, 0) };
+            DockPanel.SetDock(delete, Dock.Right);
+            // La croix n'apparaît que dans la liste ouverte.
+            delete.AttachedToVisualTree += (_, _) => delete.IsVisible = delete.FindAncestorOfType<ComboBoxItem>() is not null;
+            delete.Click += (_, _) =>
+            {
+                if (delete.Content is "❌")
+                {
+                    delete.Content = "Supprimer ?";
+                    return;
+                }
+                _sessions.IsDropDownOpen = false;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _meter.DeleteSession(key);
+                    RefreshSessions();
+                    RefreshCards();
+                });
+            };
+            row.Children.Add(delete);
+        }
+        row.Children.Add(new TextBlock { Text = item.Label, VerticalAlignment = VerticalAlignment.Center });
+        return row;
     }
 
     private void RefreshCards()
@@ -259,11 +327,12 @@ internal sealed class MeterWindow : Window
             Children = { new TextBlock { Text = label, FontSize = 13, TextWrapping = TextWrapping.Wrap, MaxWidth = control.Width }, control }
         };
 
+        _sessions.ItemTemplate = new FuncDataTemplate<SessionItem>((item, _) => SessionRow(item));
         _period.SelectionChanged += (_, _) => RefreshCards();
         _sessions.SelectionChanged += (_, _) =>
         {
             if (_listing || _sessions.SelectedIndex < 0) return;
-            _sessionFilter = _sessions.SelectedIndex == 0 ? null : _sessionKeys[_sessions.SelectedIndex - 1];
+            _sessionFilter = (_sessions.SelectedItem as SessionItem)?.Key;
             RefreshCards();
         };
         var onMapChange = new CheckBox { Width = 190 };

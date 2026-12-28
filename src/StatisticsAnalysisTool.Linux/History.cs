@@ -3,7 +3,8 @@ using System.Text.Json;
 // Historique daté des gains et du temps de jeu : une ligne JSON par événement.
 internal sealed partial class DamageMeter
 {
-    private record Gain(DateTime T, string K, double V, long S);
+    // C = personnage, R = serveur (absents des premiers historiques).
+    private record Gain(DateTime T, string K, double V, long S, string? C = null, string? R = null);
 
     private static readonly string HistoryFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "albion-stats", "history.jsonl");
@@ -34,7 +35,7 @@ internal sealed partial class DamageMeter
     private void Log(string kind, double value)
     {
         if (value <= 0) return;
-        var gain = new Gain(DateTime.UtcNow, kind, value, _session);
+        var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server);
         _history.Add(gain);
         _pending.Add(gain);
     }
@@ -70,9 +71,36 @@ internal sealed partial class DamageMeter
     }
 
     // Sessions enregistrées, de la plus récente à la plus ancienne.
-    public List<long> Sessions()
+    public List<(long Key, string Label)> Sessions()
     {
-        lock (_sync) return _history.Select(g => g.S).Distinct().OrderByDescending(s => s).ToList();
+        lock (_sync)
+            return _history.GroupBy(g => g.S).OrderByDescending(g => g.Key).Select(g =>
+            {
+                var date = new DateTime(g.Key, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+                var parts = new[] { date, g.Select(x => x.C).FirstOrDefault(c => !string.IsNullOrEmpty(c)), g.Select(x => x.R).FirstOrDefault(r => r is not null) };
+                return (g.Key, string.Join(" | ", parts.Where(x => x is not null)));
+            }).ToList();
+    }
+
+    public void DeleteSession(long key)
+    {
+        lock (_sync)
+        {
+            if (key == _session)
+            {
+                _session = DateTime.UtcNow.Ticks;
+                _elapsed = 0;
+            }
+            _history.RemoveAll(g => g.S == key);
+            _pending.Clear(); // tout est réécrit ci-dessous
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(HistoryFile)!);
+                File.WriteAllLines(HistoryFile + ".tmp", _history.Select(g => JsonSerializer.Serialize(g)));
+                File.Move(HistoryFile + ".tmp", HistoryFile, true);
+            }
+            catch (Exception e) { Console.Error.WriteLine("Suppression impossible : " + e.Message); }
+        }
     }
 
     public Dictionary<string, double> Totals(TimeSpan period, long? session)

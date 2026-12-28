@@ -62,6 +62,7 @@ internal sealed partial class DamageMeter
     {
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
         if (ResetOnMapChange) NewSession();
+        Joined(p.ContainsKey(8)); // 8 = carte
         _players.Clear(); // les identifiants changent d'une zone à l'autre
         lock (_sync)
         {
