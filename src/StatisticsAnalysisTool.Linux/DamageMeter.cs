@@ -61,6 +61,7 @@ internal sealed partial class DamageMeter
     public void OnJoin(Dictionary<byte, object> p)
     {
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
+        if (ResetOnMapChange) NewSession();
         _players.Clear(); // les identifiants changent d'une zone à l'autre
         lock (_sync)
         {
@@ -74,34 +75,6 @@ internal sealed partial class DamageMeter
             _self = name.ToString()!;
             _selfId = Long(id);
             _start ??= DateTime.UtcNow; // le chrono démarre à l'identification du personnage
-        }
-    }
-
-    public (double Fame, double FamePerHour, double Silver, double SilverPerHour) Gains()
-    {
-        lock (_sync)
-        {
-            // Au moins une minute, pour éviter des taux absurdes au démarrage.
-            var hours = Hours;
-            return (_fame, _fame / hours, _silver, _silver / hours);
-        }
-    }
-
-    public (double Total, double PerHour) Credits()
-    {
-        lock (_sync)
-        {
-            var hours = Hours;
-            return (_credits, _credits / hours);
-        }
-    }
-
-    public (double Total, double PerHour) Challenge()
-    {
-        lock (_sync)
-        {
-            var hours = Hours;
-            return (_challenge, _challenge / hours);
         }
     }
 
@@ -136,6 +109,8 @@ internal sealed partial class DamageMeter
             _start ??= DateTime.UtcNow;
             _fame += fame;
             _challenge += Fixed(p, 3); // Points de Défi (nombre entre parenthèses, hors bonus)
+            Log("fame", fame);
+            Log("challenge", Fixed(p, 3));
         }
         else if (code == EventCodes.UpdateReSpecPoints && p.ContainsKey(0))
         {
@@ -143,6 +118,7 @@ internal sealed partial class DamageMeter
             if (credits <= 0) return;
             _start ??= DateTime.UtcNow;
             _credits += credits;
+            Log("respec", credits);
         }
         else if (code == EventCodes.TakeSilver && p.TryGetValue(0, out var id) && Long(id) == _selfId)
         {
@@ -150,6 +126,7 @@ internal sealed partial class DamageMeter
             var silver = Math.Max(0, Fixed(p, 3) - Fixed(p, 4) - Fixed(p, 5) - Fixed(p, 6));
             _start ??= DateTime.UtcNow;
             _silver += silver;
+            Log("silver", silver);
         }
     }
 

@@ -31,7 +31,21 @@ internal sealed class MeterWindow : Window
     private static readonly (string Label, string Key)[] ResourceTypes =
         [("Bois", "_WOOD"), ("Pierre", "_ROCK"), ("Minerai", "_ORE"), ("Peau", "_HIDE"), ("Fibre", "_FIBER")];
 
+    private static readonly (string Label, TimeSpan Span)[] Periods =
+    [
+        ("10 Minutes", TimeSpan.FromMinutes(10)), ("30 Minutes", TimeSpan.FromMinutes(30)),
+        ("1 Heure", TimeSpan.FromHours(1)), ("3 Heures", TimeSpan.FromHours(3)),
+        ("12 Heures", TimeSpan.FromHours(12)), ("24 Heures", TimeSpan.FromHours(24)),
+        ("3 Jours", TimeSpan.FromDays(3)), ("7 Jours", TimeSpan.FromDays(7)),
+        ("30 Jours", TimeSpan.FromDays(30)), ("365 Jours", TimeSpan.FromDays(365))
+    ];
+
     private readonly DamageMeter _meter;
+    private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 9, Width = 130 };
+    private readonly ComboBox _sessions = new() { Width = 220 };
+    private List<long> _sessionKeys = new();
+    private long? _sessionFilter; // null = toutes les sessions
+    private bool _listing;
     private readonly DateTime _opened = DateTime.Now;
     private readonly TextBlock _name = new() { FontSize = 14, Foreground = Muted };
     private readonly TextBlock _clock = new() { FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Right };
@@ -129,14 +143,8 @@ internal sealed class MeterWindow : Window
 
         _name.Text = _meter.Self is { Length: > 0 } self ? self : "Change de zone pour t'identifier";
         _clock.Text = (DateTime.Now - _opened).ToString(@"hh\:mm\:ss");
-        var (fame, famePerHour, silver, silverPerHour) = _meter.Gains();
-        var credits = _meter.Credits();
-        var challenge = _meter.Challenge();
-        _gains.Children.Clear();
-        _gains.Children.Add(Card("Renommée", "fame", fame, famePerHour));
-        _gains.Children.Add(Card("Re-Spécialisation", "respec", credits.Total, credits.PerHour));
-        _gains.Children.Add(Card("Argent", "silver", silver, silverPerHour));
-        _gains.Children.Add(Card("Points de Défi", "icon_daily_season_points", challenge.Total, challenge.PerHour));
+        RefreshSessions();
+        RefreshCards();
 
         _damage.Children.Clear();
         _damage.Children.Add(Line(true, "Joueur", "Dégâts", "DPS", "Soins"));
@@ -203,27 +211,79 @@ internal sealed class MeterWindow : Window
         return new DockPanel { Children = { icon, line } };
     }
 
-    private Control Dashboard()
+    private void RefreshSessions()
     {
-        static Control Filter(string label, string value, double width) => new StackPanel
+        var keys = _meter.Sessions();
+        if (_sessions.ItemsSource is not null && keys.SequenceEqual(_sessionKeys)) return;
+        _listing = true;
+        _sessionKeys = keys;
+        _sessions.ItemsSource = keys
+            .Select(k => new DateTime(k, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"))
+            .Prepend("Toutes les Sessions")
+            .ToArray();
+        _sessions.SelectedIndex = _sessionFilter is { } chosen ? keys.IndexOf(chosen) + 1 : 0;
+        _listing = false;
+    }
+
+    private void RefreshCards()
+    {
+        var totals = _meter.Totals(Periods[Math.Max(0, _period.SelectedIndex)].Span, _sessionFilter);
+        var time = TimeSpan.FromSeconds(totals.GetValueOrDefault("time"));
+        var hours = Math.Max(1.0 / 60, time.TotalHours);
+        Control Gain(string label, string icon, string kind) =>
+            Card(label, icon, totals.GetValueOrDefault(kind), totals.GetValueOrDefault(kind) / hours);
+
+        _gains.Children.Clear();
+        _gains.Children.Add(Gain("Renommée", "fame", "fame"));
+        _gains.Children.Add(Gain("Re-Spécialisation", "respec", "respec"));
+        _gains.Children.Add(Gain("Argent", "silver", "silver"));
+        _gains.Children.Add(Gain("Points de Défi", "icon_daily_season_points", "challenge"));
+
+        var duration = Box(new StackPanel
         {
-            Margin = new Thickness(0, 0, 16, 0), Spacing = 4,
             Children =
             {
-                new TextBlock { Text = label, FontSize = 13 },
-                new ComboBox { ItemsSource = new[] { value }, SelectedIndex = 0, Width = width, IsEnabled = false }
+                new TextBlock { Text = "Durée de la Session", FontSize = 13 },
+                new TextBlock { Text = $"{(int)time.TotalHours}h {time.Minutes}m", FontSize = 26, FontWeight = FontWeight.Bold }
             }
+        });
+        duration.Width = 240;
+        _gains.Children.Add(duration);
+    }
+
+    private Control Dashboard()
+    {
+        static Control Filter(string label, Control control) => new StackPanel
+        {
+            Margin = new Thickness(0, 0, 16, 0), Spacing = 4,
+            Children = { new TextBlock { Text = label, FontSize = 13, TextWrapping = TextWrapping.Wrap, MaxWidth = control.Width }, control }
+        };
+
+        _period.SelectionChanged += (_, _) => RefreshCards();
+        _sessions.SelectionChanged += (_, _) =>
+        {
+            if (_listing || _sessions.SelectedIndex < 0) return;
+            _sessionFilter = _sessions.SelectedIndex == 0 ? null : _sessionKeys[_sessions.SelectedIndex - 1];
+            RefreshCards();
+        };
+        var onMapChange = new CheckBox { Width = 190 };
+        onMapChange.IsCheckedChanged += (_, _) => _meter.ResetOnMapChange = onMapChange.IsChecked == true;
+        var newSession = new Button { Content = "Réinitialiser", VerticalAlignment = VerticalAlignment.Bottom };
+        newSession.Click += (_, _) =>
+        {
+            _meter.NewSession();
+            RefreshCards();
         };
 
         var filters = Box(new WrapPanel
         {
             Children =
             {
-                Filter("Période", "365 Jours", 160),
-                Filter("Sommaire", "Tout le contenu", 180),
-                Filter("Session", "Toutes les Sessions", 260),
-                new CheckBox { Content = "Réinitialiser la session lors d'un changement de map", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom },
-                new Button { Content = "Réinitialiser la session", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 0, 0) }
+                Filter("Période", _period),
+                Filter("Sommaire", new ComboBox { ItemsSource = new[] { "Tout le contenu" }, SelectedIndex = 0, Width = 160, IsEnabled = false }),
+                Filter("Session", _sessions),
+                Filter("Réinitialiser la session lors d'un changement de map", onMapChange),
+                newSession
             }
         });
 
@@ -238,6 +298,20 @@ internal sealed class MeterWindow : Window
                 Soon("Mobs")
             }
         };
+        // Sous-onglets encadrés, comme dans l'original.
+        tabs.Resources["TabItemHeaderBackgroundUnselected"] = Surface;
+        tabs.Resources["TabItemHeaderBackgroundSelected"] = Brush.Parse("#123247");
+        tabs.Styles.Add(new Style(x => x.OfType<TabItem>())
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, Surface),
+                new Setter(TemplatedControl.BorderBrushProperty, Line1),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(20, 6)),
+                new Setter(Layoutable.MarginProperty, new Thickness(0, 0, 4, 0))
+            }
+        });
 
         DockPanel.SetDock(filters, Dock.Top);
         return new DockPanel { Margin = new Thickness(12, 0), Children = { filters, tabs } };

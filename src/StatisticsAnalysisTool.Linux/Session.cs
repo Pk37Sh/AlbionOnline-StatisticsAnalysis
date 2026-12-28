@@ -18,6 +18,7 @@ internal sealed partial class DamageMeter
 
     public DamageMeter()
     {
+        LoadHistory();
         try
         {
             if (!File.Exists(SaveFile) || JsonSerializer.Deserialize<Saved>(File.ReadAllText(SaveFile)) is not { } s) return;
@@ -32,6 +33,7 @@ internal sealed partial class DamageMeter
     {
         lock (_sync)
         {
+            if (_selfId is not null) _elapsed++;
             if (_start is not { } start) return;
             _active++;
             if (DateTime.UtcNow - start < TimeSpan.FromHours(24)) return;
@@ -43,6 +45,7 @@ internal sealed partial class DamageMeter
 
     public void Save()
     {
+        SaveHistory();
         try
         {
             lock (_sync)
