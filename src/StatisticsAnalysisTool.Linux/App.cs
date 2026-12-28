@@ -32,9 +32,14 @@ internal sealed class MeterWindow : Window
         [("Bois", "_WOOD"), ("Pierre", "_ROCK"), ("Minerai", "_ORE"), ("Peau", "_HIDE"), ("Fibre", "_FIBER")];
 
     private readonly DamageMeter _meter;
-    private readonly TextBlock _name = new() { FontSize = 20, FontWeight = FontWeight.Bold };
-    private readonly UniformGrid _gains = new() { Columns = 4 };
-    private static readonly IBrush Accent = Brush.Parse("#2080C0");
+    private readonly DateTime _opened = DateTime.Now;
+    private readonly TextBlock _name = new() { FontSize = 14, Foreground = Muted };
+    private readonly TextBlock _clock = new() { FontSize = 14, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly WrapPanel _gains = new();
+    private static readonly IBrush Accent = Brush.Parse("#3AA6E8");
+    private static readonly IBrush Muted = Brush.Parse("#A2AFBA");
+    private static readonly IBrush Surface = Brush.Parse("#181E24");
+    private static readonly IBrush Line1 = Brush.Parse("#323B44");
     private readonly StackPanel _damage = new() { Spacing = 6 };
     private readonly StackPanel _loot = new() { Spacing = 4 };
     private readonly StackPanel _gather = new() { Spacing = 6 };
@@ -43,13 +48,26 @@ internal sealed class MeterWindow : Window
     public MeterWindow(DamageMeter meter)
     {
         _meter = meter;
-        Title = "Albion Stats";
-        Width = 860;
-        Background = Brush.Parse("#1F2127");
-        Height = 620;
+        Title = "AlbionOnline - Statistics Analysis Tool";
+        Width = 1280;
+        Height = 760;
+        Background = Brush.Parse("#1D2329");
+        Resources["TabItemHeaderSelectedPipeFill"] = Accent;
+        Styles.Add(new Style(x => x.OfType<TabItem>())
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.FontSizeProperty, 15.0),
+                new Setter(Layoutable.MinHeightProperty, 40.0)
+            }
+        });
 
         _ = Task.Run(ItemNames.LoadAsync);
-        var status = new TextBlock { Text = Capture.Start(meter) ?? "Capture active.", Opacity = 0.6 };
+        var status = new TextBlock
+        {
+            Text = Capture.Start(meter) ?? "Capture active.", Foreground = Brush.Parse("#E8B23A"),
+            HorizontalAlignment = HorizontalAlignment.Right, TextWrapping = TextWrapping.Wrap, MaxWidth = 500
+        };
 
         var reset = new Button { Content = "Réinitialiser dégâts et soins" };
         reset.Click += (_, _) => meter.Reset();
@@ -58,17 +76,44 @@ internal sealed class MeterWindow : Window
         var clear = new Button { Content = "Vider le loot" };
         clear.Click += (_, _) => meter.ClearLoot();
 
-        Content = new TabControl
+        var menu = new TabControl
         {
             TabStripPlacement = Dock.Left,
             Items =
             {
-                Tab("Accueil", status, _name, _gains, party, reset, _damage),
-                Tab("Stats joueurs", CompareTab()),
-                Tab("Loot", clear, _loot),
-                Tab("Récolte", _gather)
+                Page("Tableau de bord", Dashboard()),
+                Soon("Recherche d'objet"),
+                Tab("Traqueur de butin", clear, _loot),
+                Soon("Donjons"),
+                Tab("Compteur de dégâts", party, reset, _damage),
+                Soon("Supervision des transactions"),
+                Tab("Récolte", _gather),
+                Soon("Fabrication"),
+                Soon("Groupe"),
+                Soon("Guilde"),
+                Soon("Historique de stockage"),
+                Soon("Historique des cartes"),
+                Tab("Information du joueur", CompareTab())
             }
         };
+
+        var title = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = "AlbionOnline - STATISTICS ANALYSIS TOOL", FontSize = 20, FontWeight = FontWeight.Bold },
+                _name
+            }
+        };
+        var state = new StackPanel { Children = { status, _clock } };
+        Grid.SetColumn(state, 1);
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(12, 8),
+            Children = { title, state }
+        };
+        DockPanel.SetDock(header, Dock.Top);
+        Content = new DockPanel { Children = { header, menu } };
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Refresh();
@@ -83,13 +128,14 @@ internal sealed class MeterWindow : Window
         if (++_seconds % 10 == 0) _meter.Save();
 
         _name.Text = _meter.Self is { Length: > 0 } self ? self : "Change de zone pour t'identifier";
+        _clock.Text = (DateTime.Now - _opened).ToString(@"hh\:mm\:ss");
         var (fame, famePerHour, silver, silverPerHour) = _meter.Gains();
         var credits = _meter.Credits();
         var challenge = _meter.Challenge();
         _gains.Children.Clear();
-        _gains.Children.Add(Card("Fame", "fame", fame, famePerHour));
-        _gains.Children.Add(Card("Silver", "silver", silver, silverPerHour));
-        _gains.Children.Add(Card("Crédits de renommée", "respec", credits.Total, credits.PerHour));
+        _gains.Children.Add(Card("Renommée", "fame", fame, famePerHour));
+        _gains.Children.Add(Card("Re-Spécialisation", "respec", credits.Total, credits.PerHour));
+        _gains.Children.Add(Card("Argent", "silver", silver, silverPerHour));
         _gains.Children.Add(Card("Points de Défi", "icon_daily_season_points", challenge.Total, challenge.PerHour));
 
         _damage.Children.Clear();
@@ -157,32 +203,78 @@ internal sealed class MeterWindow : Window
         return new DockPanel { Children = { icon, line } };
     }
 
-    private static Control Card(string label, string icon, double total, double perHour)
+    private Control Dashboard()
     {
-        TextBlock Text(string value, double size, IBrush? brush = null) => new()
+        static Control Filter(string label, string value, double width) => new StackPanel
         {
-            Text = value, FontSize = size, Foreground = brush ?? Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap
-        };
-        return new Border
-        {
-            Margin = new Thickness(4), Padding = new Thickness(8), CornerRadius = new CornerRadius(6),
-            Background = Brush.Parse("#2A2D35"),
-            Child = new StackPanel
+            Margin = new Thickness(0, 0, 16, 0), Spacing = 4,
+            Children =
             {
-                Children =
-                {
-                    new Image
-                    {
-                        Width = 36, Height = 36,
-                        Source = new Bitmap(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{icon}.png")))
-                    },
-                    Text($"{total:N0}", 22),
-                    Text($"{perHour:N0} /h", 14, Accent), Text(label, 12, Brushes.Gray)
-                }
+                new TextBlock { Text = label, FontSize = 13 },
+                new ComboBox { ItemsSource = new[] { value }, SelectedIndex = 0, Width = width, IsEnabled = false }
             }
         };
+
+        var filters = Box(new WrapPanel
+        {
+            Children =
+            {
+                Filter("Période", "365 Jours", 160),
+                Filter("Sommaire", "Tout le contenu", 180),
+                Filter("Session", "Toutes les Sessions", 260),
+                new CheckBox { Content = "Réinitialiser la session lors d'un changement de map", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom },
+                new Button { Content = "Réinitialiser la session", IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 0, 0) }
+            }
+        });
+
+        var tabs = new TabControl
+        {
+            Items =
+            {
+                Tab("Tableau de bord", _gains),
+                Soon("Butin"),
+                Soon("Combat"),
+                Soon("Economie"),
+                Soon("Mobs")
+            }
+        };
+
+        DockPanel.SetDock(filters, Dock.Top);
+        return new DockPanel { Margin = new Thickness(12, 0), Children = { filters, tabs } };
     }
+
+    private static Border Box(Control child) => new()
+    {
+        Child = child, Background = Surface, BorderBrush = Line1, BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(6), Padding = new Thickness(12), Margin = new Thickness(0, 0, 6, 8)
+    };
+
+    private static Control Card(string label, string icon, double total, double perHour)
+    {
+        static string Short(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.##}M" : v >= 1000 ? $"{v / 1000:0.##}K" : $"{v:0}";
+        var image = new Image
+        {
+            Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top,
+            Source = new Bitmap(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{icon}.png")))
+        };
+        var text = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = label, FontSize = 13 },
+                new TextBlock { Text = Short(total), FontSize = 26, FontWeight = FontWeight.Bold },
+                new TextBlock { Text = $"{Short(perHour)} /h", FontSize = 14, Foreground = Muted }
+            }
+        };
+        var box = Box(new StackPanel { Orientation = Orientation.Horizontal, Children = { image, text } });
+        box.Width = 240;
+        return box;
+    }
+
+    private static TabItem Page(string header, Control content) => new() { Header = header, Content = content };
+
+    private static TabItem Soon(string header) =>
+        Tab(header, new TextBlock { Text = "Pas encore porté.", Foreground = Muted });
 
     private static TabItem Tab(string header, params Control[] controls)
     {
