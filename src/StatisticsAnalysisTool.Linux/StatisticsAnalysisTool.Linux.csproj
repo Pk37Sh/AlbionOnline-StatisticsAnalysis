@@ -12,6 +12,11 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\respec.png" Link="Icons\respec.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\icon_daily_season_points.png" Link="Icons\icon_daily_season_points.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\sat-icon.png" Link="Icons\sat-icon.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\might.png" Link="Icons\might.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\favor.png" Link="Icons\favor.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\faction*.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\seal_*.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\chest_*.png" Link="Icons\%(Filename)%(Extension)" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />

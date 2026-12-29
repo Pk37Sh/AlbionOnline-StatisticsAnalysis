@@ -36,6 +36,8 @@ internal sealed partial class DamageMeter
             if (code == EventCodes.NewRandomDungeonExit && p.TryGetValue(3, out var exit)) SeeDungeonExit(exit.ToString() ?? "");
             if (code is EventCodes.NewShrine or EventCodes.NewLootChest) SeeDungeonObject(p);
             UpdateGains(code, p);
+            UpdateFaction(code, p);
+            UpdateChests(code, p);
             AddLoot(code, p);
             AddHarvest(code, p);
             TrackContainers(code, p);
@@ -65,6 +67,7 @@ internal sealed partial class DamageMeter
         if (!p.TryGetValue(0, out var id) || !p.TryGetValue(2, out var name)) return;
         if (ResetOnMapChange) NewSession();
         Joined(p.ContainsKey(8)); // 8 = carte
+        lock (_sync) ResetChests(p);
         if (p.TryGetValue(8, out var cluster)) SetCluster(cluster.ToString() ?? "");
         _players.Clear(); // les identifiants changent d'une zone à l'autre
         lock (_sync)
@@ -131,6 +134,32 @@ internal sealed partial class DamageMeter
             _start ??= DateTime.UtcNow;
             _silver += silver;
             Log("silver", silver);
+        }
+    }
+
+    // Force, Faveur, points et réputation de faction. Les numéros de faction diffèrent selon l'événement.
+    private void UpdateFaction(EventCodes code, Dictionary<byte, object> p)
+    {
+        if (code == EventCodes.MightAndFavorReceivedEvent)
+        {
+            Log("might", Fixed(p, 1));
+            Log("favor", Fixed(p, 4));
+        }
+        else if (code == EventCodes.UpdateCurrency && p.TryGetValue(2, out var currency))
+        {
+            var city = Long(currency) switch
+            {
+                1 => "lymhurst", 2 => "martlock", 3 => "fortsterling", 4 => "bridgewatch", 5 => "thetford", 6 => "caerleon", _ => null
+            };
+            if (city is not null) Log("coin:" + city, Fixed(p, 3));
+        }
+        else if (code == EventCodes.UpdateFactionStanding && p.TryGetValue(0, out var standing))
+        {
+            var city = Long(standing) switch
+            {
+                1 => "martlock", 2 => "lymhurst", 3 => "bridgewatch", 4 => "fortsterling", 5 => "thetford", 6 => "caerleon", _ => null
+            };
+            if (city is not null) Log("standing:" + city, Fixed(p, 1));
         }
     }
 

@@ -43,6 +43,26 @@ internal sealed class MeterWindow : Window
         ("30 Jours", TimeSpan.FromDays(30)), ("365 Jours", TimeSpan.FromDays(365))
     ];
 
+    private static readonly (string Name, string Key)[] Factions =
+    [
+        ("Caerleon", "caerleon"), ("Fort Sterling", "fortsterling"), ("Thetford", "thetford"),
+        ("Lymhurst", "lymhurst"), ("Bridgewatch", "bridgewatch"), ("Martlock", "martlock")
+    ];
+
+    private static readonly Dictionary<string, Bitmap> Bitmaps = new();
+    private readonly ComboBox _faction = new() { ItemsSource = Factions.Select(f => f.Name).ToArray(), Width = 200 };
+    private readonly Image _seal = new() { Width = 64, Height = 64, Margin = new Thickness(0, 0, 12, 0) };
+    private readonly WrapPanel _factionCards = new();
+    private bool _choosingFaction, _factionChosen;
+    private static readonly string[] ChestContents =
+    [
+        Contents.Solo, Contents.Group, Contents.Avalon, "Donjons statiques", "Ancient Lands",
+        "Routes avaloniennes", "Monde Ouvert", "Hellgate", "Donjon corrompu"
+    ];
+    private static readonly string[] ChestIcons = ["chest_green", "chest_blue", "chest_purple", "chest_gold"];
+
+    private readonly UniformGrid _chestGrid = new() { Columns = 3 };
+    private readonly HistoryChart _history = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
     private readonly ComboBox _sessions = new() { Width = 270 };
@@ -230,7 +250,9 @@ internal sealed class MeterWindow : Window
     }
 
     private static Bitmap Asset(string name) =>
-        new(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{name}.png")));
+        Bitmaps.TryGetValue(name, out var cached)
+            ? cached
+            : Bitmaps[name] = new(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{name}.png")));
 
     private void RefreshStatus()
     {
@@ -311,6 +333,9 @@ internal sealed class MeterWindow : Window
         Grid.SetColumn(silverBox, 1);
         _sources.Children.Add(fameBox);
         _sources.Children.Add(silverBox);
+
+        RefreshChests(_meter.ByContent(period, _sessionFilter, content));
+        _history.Update(_meter.Daily(period, _sessionFilter, content), period);
         var time = TimeSpan.FromSeconds(totals.GetValueOrDefault("time"));
         var hours = Math.Max(1.0 / 60, time.TotalHours);
         Control Gain(string label, string icon, string kind) =>
@@ -320,6 +345,8 @@ internal sealed class MeterWindow : Window
         _gains.Children.Add(Gain("Renommée", "fame", "fame"));
         _gains.Children.Add(Gain("Re-Spécialisation", "respec", "respec"));
         _gains.Children.Add(Gain("Argent", "silver", "silver"));
+        _gains.Children.Add(Gain("Force", "might", "might"));
+        _gains.Children.Add(Gain("Faveur", "favor", "favor"));
         _gains.Children.Add(Gain("Points de Défi", "icon_daily_season_points", "challenge"));
 
         var duration = Box(new StackPanel
@@ -332,6 +359,22 @@ internal sealed class MeterWindow : Window
         });
         duration.Width = 240;
         _gains.Children.Add(duration);
+
+        // Tant que rien n'est choisi, on montre la faction qui a rapporté le plus.
+        if (!_factionChosen)
+        {
+            var best = Factions.Select((f, i) => (i, Total: totals.GetValueOrDefault("coin:" + f.Key) + totals.GetValueOrDefault("standing:" + f.Key)))
+                .OrderByDescending(x => x.Total).First();
+            _choosingFaction = true;
+            _faction.SelectedIndex = best.Total > 0 ? best.i : 3; // Lymhurst par défaut
+            _choosingFaction = false;
+        }
+
+        var city = Factions[Math.Max(0, _faction.SelectedIndex)].Key;
+        _seal.Source = Asset("seal_" + city);
+        _factionCards.Children.Clear();
+        _factionCards.Children.Add(Gain("Points de Faction", "factioncoin_" + city, "coin:" + city));
+        _factionCards.Children.Add(Gain("Réputation de faction", "factionflag_" + city, "standing:" + city));
     }
 
     private static Border SourceBox(string title, string totalLabel, List<(string Content, double Total)> sources)
@@ -361,6 +404,45 @@ internal sealed class MeterWindow : Window
     }
 
     private static string Short(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.##}M" : v >= 1000 ? $"{v / 1000:0.##}K" : $"{v:0}";
+
+    private void RefreshChests(Dictionary<(string Content, string Kind), double> counts)
+    {
+        _chestGrid.Children.Clear();
+        foreach (var name in ChestContents)
+        {
+            var rarities = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+            double total = 0;
+            for (var r = 0; r < 4; r++)
+            {
+                var count = counts.GetValueOrDefault((name, "chest:" + r));
+                total += count;
+                rarities.Children.Add(new StackPanel
+                {
+                    Children =
+                    {
+                        new Image { Width = 28, Height = 28, Source = Asset(ChestIcons[r]) },
+                        new TextBlock { Text = $"{count:0}", HorizontalAlignment = HorizontalAlignment.Center }
+                    }
+                });
+            }
+
+            var visits = counts.GetValueOrDefault((name, "visit"));
+            _chestGrid.Children.Add(Box(new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = name, FontWeight = FontWeight.Bold },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 20,
+                        Children = { new TextBlock { Text = $"{total:0}", FontSize = 26, FontWeight = FontWeight.Bold }, rarities }
+                    },
+                    new TextBlock { Text = $"En moyenne / Cartes {(visits > 0 ? total / visits : 0):0.00}", FontSize = 12, Foreground = Muted }
+                }
+            }));
+        }
+    }
 
     private Control Dashboard()
     {
@@ -400,11 +482,36 @@ internal sealed class MeterWindow : Window
             }
         });
 
+        _faction.SelectionChanged += (_, _) =>
+        {
+            if (_choosingFaction) return;
+            _factionChosen = true;
+            RefreshCards();
+        };
+        var choice = Filter("Faction", _faction);
+        DockPanel.SetDock(_seal, Dock.Left);
+        DockPanel.SetDock(choice, Dock.Right);
+        var faction = Box(new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = "Faction", FontSize = 16, FontWeight = FontWeight.Bold },
+                new DockPanel { Children = { _seal, choice, _factionCards } }
+            }
+        });
+
+        var chests = Box(new StackPanel
+        {
+            Spacing = 8,
+            Children = { new TextBlock { Text = "Coffres pillés", FontSize = 16, FontWeight = FontWeight.Bold }, _chestGrid }
+        });
+
         var tabs = new TabControl
         {
             Items =
             {
-                Tab("Tableau de bord", _gains, _sources),
+                Tab("Tableau de bord", _gains, faction, _sources, chests, Box(_history)),
                 Soon("Butin"),
                 Soon("Combat"),
                 Soon("Economie"),
@@ -441,7 +548,7 @@ internal sealed class MeterWindow : Window
         var image = new Image
         {
             Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top,
-            Source = new Bitmap(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{icon}.png")))
+            Source = Asset(icon)
         };
         var text = new StackPanel
         {

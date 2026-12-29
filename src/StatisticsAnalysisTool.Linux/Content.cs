@@ -78,6 +78,7 @@ internal sealed partial class DamageMeter
     private string? _content;
     private string? _exitMode; // dernier type de sortie de donjon aperçu
     private bool _inRandomDungeon, _modeKnown;
+    private string _cluster = "";
     private int _visitStart; // premier enregistrement du donjon en cours
 
     public void SetCluster(string cluster)
@@ -85,6 +86,9 @@ internal sealed partial class DamageMeter
         if (cluster.Length == 0) return;
         lock (_sync)
         {
+            // La même carte arrive deux fois (changement de zone puis Join) : une seule visite.
+            var previous = _cluster;
+            _cluster = cluster;
             if (Contents.IsRandomDungeon(cluster))
             {
                 if (_inRandomDungeon) return;
@@ -93,12 +97,18 @@ internal sealed partial class DamageMeter
                 FlushTime();
                 _visitStart = _history.Count;
                 SetContent(_exitMode ?? Contents.Others);
+                Log("visit", 1);
             }
             else
             {
                 _inRandomDungeon = false;
                 _exitMode = null;
-                SetContent(Contents.Resolve(cluster));
+                var content = Contents.Resolve(cluster);
+                if (cluster != previous)
+                {
+                    SetContent(content);
+                    Log("visit", 1);
+                }
             }
         }
     }
