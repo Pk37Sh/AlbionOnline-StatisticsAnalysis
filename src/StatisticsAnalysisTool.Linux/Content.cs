@@ -18,6 +18,34 @@ internal static class Contents
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "albion-stats", "world.json");
 
     private static volatile Dictionary<string, string> _types = new(); // index de carte -> type
+    private static volatile Dictionary<string, string> _mapNames = new();
+
+    public static string? MapName(string cluster) => _mapNames.GetValueOrDefault(cluster);
+
+    // Icône d'une zone : selon le contenu, sinon selon la couleur de la carte.
+    public static string Icon(string content, string map = "") => content switch
+    {
+        Solo => "solo_dungeon",
+        Group or "Donjons statiques" => "group_dungeon",
+        Avalon => "raid_dungeon",
+        "Routes avaloniennes" => "road_chest_group",
+        "Ancient Lands" => "ancient_lands_portal_small",
+        "Hellgate" => "hellgate",
+        "Donjon corrompu" => "currupted_dungeon",
+        "Expédition" => "dungeon",
+        "Mists" => "shiny_common",
+        "Knightfall Abbey" => "mists_dungeon",
+        "Profondeurs Abyssales" => "abyssal_depths",
+        _ => ZoneIcon(map)
+    };
+
+    private static string ZoneIcon(string map)
+    {
+        var id = _mapNames.FirstOrDefault(m => m.Value == map).Key;
+        var type = id is null ? "" : _types.GetValueOrDefault(id, "");
+        return type.Contains("BLACK") ? "map_black_icon" : type.Contains("RED") ? "map_red_icon"
+            : type.Contains("YELLOW") ? "map_yellow_icon" : type.Contains("SAFEAREA") ? "map_blue_icon" : "map_white_icon";
+    }
 
     // Télécharge la liste des cartes (environ 20 Mo), puis la garde une semaine.
     public static async Task LoadAsync()
@@ -40,9 +68,14 @@ internal static class Contents
 
             using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(Cache));
             var types = new Dictionary<string, string>();
+            var names = new Dictionary<string, string>();
             foreach (var cluster in document.RootElement.GetProperty("world").GetProperty("clusters").GetProperty("cluster").EnumerateArray())
                 if (cluster.TryGetProperty("@id", out var id) && cluster.TryGetProperty("@type", out var type))
+                {
                     types[id.GetString() ?? ""] = type.GetString() ?? "";
+                    if (cluster.TryGetProperty("@displayname", out var display)) names[id.GetString() ?? ""] = display.GetString() ?? "";
+                }
+            _mapNames = names;
             _types = types;
         }
         catch (Exception e) { Console.Error.WriteLine("Liste des cartes indisponible : " + e.Message); }
@@ -148,7 +181,7 @@ internal sealed partial class DamageMeter
         _modeKnown = true;
         if (mode == _content) return;
         SetContent(mode);
-        for (var i = _visitStart; i < _history.Count; i++) _history[i] = _history[i] with { W = mode };
+        for (var i = _visitStart; i < _history.Count; i++) _history[i] = _history[i] with { W = mode, M = mode };
         RewriteHistory();
     }
 

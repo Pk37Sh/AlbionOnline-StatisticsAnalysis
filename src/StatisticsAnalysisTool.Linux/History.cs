@@ -4,7 +4,8 @@ using System.Text.Json;
 internal sealed partial class DamageMeter
 {
     // C = personnage, R = serveur, W = type de carte (absents des premiers historiques).
-    private record Gain(DateTime T, string K, double V, long S, string? C = null, string? R = null, string? W = null);
+    private record Gain(DateTime T, string K, double V, long S, string? C = null, string? R = null, string? W = null,
+        int? I = null, long? Q = null, string? M = null); // objet, quantité, nom de carte
 
     private static readonly string HistoryFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "albion-stats", "history.jsonl");
@@ -35,7 +36,7 @@ internal sealed partial class DamageMeter
     private void Log(string kind, double value)
     {
         if (value <= 0) return;
-        var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server, _content);
+        var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server, _content, M: MapName);
         _history.Add(gain);
         _pending.Add(gain);
     }

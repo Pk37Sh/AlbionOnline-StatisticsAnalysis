@@ -17,6 +17,8 @@ internal sealed partial class DamageMeter
         if (isItem && p.TryGetValue(0, out var id) && p.TryGetValue(1, out var index))
         {
             _items[Long(id)] = ((int)Long(index), p.TryGetValue(2, out var q) ? Long(q) : 1);
+            // 4 = prix estimé, en dix-millièmes de silver.
+            if (p.TryGetValue(4, out var price) && Long(price) > 0) _prices[(int)Long(index)] = Long(price) / 10000.0;
         }
         else if (code is EventCodes.NewLoot or EventCodes.NewLootChest && p.TryGetValue(0, out var source))
         {
@@ -74,6 +76,7 @@ internal sealed partial class DamageMeter
                 return;
             }
             _recent.Add((item, quantity, fromChest, DateTime.UtcNow));
+            LogItem(item, quantity);
         }
         _loot[(looter, item)] = _loot.GetValueOrDefault((looter, item)) + quantity;
     }

@@ -39,7 +39,7 @@ internal sealed partial class DamageMeter
         if (found < 0)
             found = seen.Name.Contains("_LEGENDARY") ? 3 : seen.Name.Contains("_RARE") ? 2
                 : seen.Name.Contains("_UNCOMMON") ? 1 : seen.Name.Contains("_STANDARD") ? 0 : -1;
-        if (found < 0) return;
+        if (found < 0) found = 0;
         Log("chest:" + found, 1);
         _chests.Remove(chest); // compté une seule fois
     }

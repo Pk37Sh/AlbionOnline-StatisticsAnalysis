@@ -63,6 +63,7 @@ internal sealed class MeterWindow : Window
 
     private readonly UniformGrid _chestGrid = new() { Columns = 3 };
     private readonly HistoryChart _history = new();
+    private readonly LootPanel _lootStats = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
     private readonly ComboBox _sessions = new() { Width = 270 };
@@ -249,7 +250,7 @@ internal sealed class MeterWindow : Window
         return new DockPanel { Children = { icon, line } };
     }
 
-    private static Bitmap Asset(string name) =>
+    internal static Bitmap Asset(string name) =>
         Bitmaps.TryGetValue(name, out var cached)
             ? cached
             : Bitmaps[name] = new(AssetLoader.Open(new Uri($"avares://StatisticsAnalysisTool.Linux/Icons/{name}.png")));
@@ -338,6 +339,7 @@ internal sealed class MeterWindow : Window
         _history.Update(_meter.Daily(period, _sessionFilter, content), period);
         var time = TimeSpan.FromSeconds(totals.GetValueOrDefault("time"));
         var hours = Math.Max(1.0 / 60, time.TotalHours);
+        _lootStats.Update(_meter.Looted(period, _sessionFilter, content), _meter.Maps(period, _sessionFilter, content), hours);
         Control Gain(string label, string icon, string kind) =>
             Card(label, icon, totals.GetValueOrDefault(kind), totals.GetValueOrDefault(kind) / hours);
 
@@ -432,7 +434,15 @@ internal sealed class MeterWindow : Window
                 Spacing = 6,
                 Children =
                 {
-                    new TextBlock { Text = name, FontWeight = FontWeight.Bold },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 8,
+                        Children =
+                        {
+                            new Image { Width = 22, Height = 22, Source = Asset(name == "Monde Ouvert" ? "openworld_chests" : Contents.Icon(name)) },
+                            new TextBlock { Text = name, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center }
+                        }
+                    },
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal, Spacing = 20,
@@ -512,7 +522,7 @@ internal sealed class MeterWindow : Window
             Items =
             {
                 Tab("Tableau de bord", _gains, faction, _sources, chests, Box(_history)),
-                Soon("Butin"),
+                Tab("Butin", _lootStats),
                 Soon("Combat"),
                 Soon("Economie"),
                 Soon("Mobs")

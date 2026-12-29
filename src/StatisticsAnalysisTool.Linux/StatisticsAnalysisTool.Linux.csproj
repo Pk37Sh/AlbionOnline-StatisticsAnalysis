@@ -17,6 +17,20 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\faction*.png" Link="Icons\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\seal_*.png" Link="Icons\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\chest_*.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\bag.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\hellgate.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\currupted_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\shiny_common.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\mists_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\abyssal_depths.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\ancient_lands_portal_small.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\openworld_chests.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\map_*_icon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\solo_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\group_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\raid_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\road_chest_group.png" Link="Icons\%(Filename)%(Extension)" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
