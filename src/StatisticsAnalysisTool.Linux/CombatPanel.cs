@@ -208,6 +208,7 @@ internal sealed class CombatPanel : StackPanel
         }
         catch (Exception e)
         {
+            _fetched = DateTime.UtcNow.AddMinutes(-9);
             _server.Children.Clear();
             _server.Children.Add(Section(null, "Tués / Morts", Text("Données du serveur indisponibles : " + e.Message)));
         }
