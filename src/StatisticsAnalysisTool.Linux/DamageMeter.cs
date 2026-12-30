@@ -39,6 +39,7 @@ internal sealed partial class DamageMeter
             UpdateFaction(code, p);
             UpdateChests(code, p);
             UpdateCombat(code, p);
+            UpdateEconomy(code, p);
             AddLoot(code, p);
             AddHarvest(code, p);
             TrackContainers(code, p);

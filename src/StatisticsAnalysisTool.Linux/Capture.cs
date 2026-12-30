@@ -68,7 +68,11 @@ internal sealed class MeterParser(DamageMeter meter) : PhotonParser
 
     protected override void OnRequest(byte operationCode, Dictionary<byte, object> parameters)
     {
-        if (parameters.TryGetValue(253, out var value)) meter.OnRequest((OperationCodes)Convert.ToInt32(value), parameters);
+        if (parameters.TryGetValue(253, out var value))
+        {
+            meter.OnRequest((OperationCodes)Convert.ToInt32(value), parameters);
+            meter.EconomyRequest((OperationCodes)Convert.ToInt32(value), parameters);
+        }
     }
 
     protected override void OnResponse(byte operationCode, short returnCode, string debugMessage, Dictionary<byte, object> parameters)

@@ -65,6 +65,7 @@ internal sealed class MeterWindow : Window
     private readonly HistoryChart _history = new();
     private readonly LootPanel _lootStats = new();
     private readonly CombatPanel _combat = new();
+    private readonly EconomyPanel _economy = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
     private readonly ComboBox _sessions = new() { Width = 270 };
@@ -342,6 +343,8 @@ internal sealed class MeterWindow : Window
         var hours = Math.Max(1.0 / 60, time.TotalHours);
         _lootStats.Update(_meter.Looted(period, _sessionFilter, content), _meter.Maps(period, _sessionFilter, content), hours);
         _combat.Update(_meter.Fights(period, _sessionFilter, content), totals.GetValueOrDefault("corpse"), _meter.Self, _meter.Server);
+        var (sessions, highestRepair) = _meter.Spending(period, _sessionFilter, content);
+        _economy.Update(totals, sessions, highestRepair);
         Control Gain(string label, string icon, string kind) =>
             Card(label, icon, totals.GetValueOrDefault(kind), totals.GetValueOrDefault(kind) / hours);
 
@@ -526,7 +529,7 @@ internal sealed class MeterWindow : Window
                 Tab("Tableau de bord", _gains, faction, _sources, chests, Box(_history)),
                 Tab("Butin", _lootStats),
                 Tab("Combat", _combat),
-                Soon("Economie"),
+                Tab("Economie", _economy),
                 Soon("Mobs")
             }
         };
