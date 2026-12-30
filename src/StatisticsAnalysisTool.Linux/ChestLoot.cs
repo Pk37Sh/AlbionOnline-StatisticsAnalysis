@@ -59,7 +59,11 @@ internal sealed partial class DamageMeter
 
     private void Take(long objectId)
     {
-        if (_items.Remove(objectId, out var item)) Record(_self, item.Index, item.Quantity, true);
+        if (!_items.Remove(objectId, out var item)) return;
+        // Butin pris sur le corps d'un joueur.
+        if (_container is { } c && _corpses.ContainsKey(c.ObjectId))
+            Log("corpse", _prices.GetValueOrDefault(item.Index) * item.Quantity);
+        Record(_self, item.Index, item.Quantity, true);
     }
 
     // Le jeu peut aussi annoncer le même ramassage : on évite de le compter deux fois.

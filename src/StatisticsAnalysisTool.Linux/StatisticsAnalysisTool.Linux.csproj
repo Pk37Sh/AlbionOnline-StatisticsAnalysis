@@ -31,6 +31,10 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\group_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\raid_dungeon.png" Link="Icons\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\road_chest_group.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\combat_swords.png" Link="Icons\combat_swords.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\skull.png" Link="Icons\skull.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\skull_red.png" Link="Icons\skull_red.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\skull_gold.png" Link="Icons\skull_gold.png" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />

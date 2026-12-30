@@ -30,6 +30,12 @@ internal static class PlayerApi
         throw new Exception($"joueur « {name} » introuvable");
     }
 
+    public static async Task<JsonElement[]> ListAsync(int server, string path)
+    {
+        using var document = JsonDocument.Parse(await Client.GetStringAsync($"https://{Hosts[server]}.albiononline.com/api/gameinfo/{path}"));
+        return document.RootElement.Clone().EnumerateArray().ToArray();
+    }
+
     public static string Read(JsonElement player, string path)
     {
         foreach (var part in path.Split('.'))
