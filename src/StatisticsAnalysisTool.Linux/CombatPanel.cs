@@ -173,9 +173,21 @@ internal sealed class CombatPanel : StackPanel
                 solo.Add(await PlayerApi.ListAsync(index, $"players/{id}/solokills?range={range}&offset=0&limit=51"));
                 kills.Add(await PlayerApi.ListAsync(index, $"players/{id}/topkills?range={range}&offset=0&limit=51"));
             }
+            Complete(solo);
+            Complete(kills);
             var allDeaths = await PlayerApi.ListAsync(index, $"players/{id}/deaths");
             var deaths = new[] { 1, 7, 30 }.Select(days => allDeaths.Where(d =>
                 d.GetProperty("TimeStamp").GetDateTime().ToUniversalTime() > DateTime.UtcNow.AddDays(-days)).ToArray()).ToList();
+
+            // La liste « semaine » du serveur est parfois vide : on la complète avec les deux autres.
+            static void Complete(List<JsonElement[]> lists)
+            {
+                var limit = DateTime.UtcNow.AddDays(-7);
+                lists[1] = lists.SelectMany(x => x)
+                    .Where(e => e.GetProperty("TimeStamp").GetDateTime().ToUniversalTime() > limit)
+                    .DistinctBy(e => e.GetProperty("EventId").GetInt64())
+                    .ToArray();
+            }
 
             static double Power(IEnumerable<JsonElement> events, string who) =>
                 events.Select(e => e.GetProperty(who).GetProperty("AverageItemPower").GetDouble()).Where(x => x > 0).DefaultIfEmpty().Average();
@@ -208,7 +220,7 @@ internal sealed class CombatPanel : StackPanel
         }
         catch (Exception e)
         {
-            _fetched = DateTime.UtcNow.AddMinutes(-9);
+            _fetched = DateTime.UtcNow.AddMinutes(-9); // nouvel essai dans une minute
             _server.Children.Clear();
             _server.Children.Add(Section(null, "Tués / Morts", Text("Données du serveur indisponibles : " + e.Message)));
         }
