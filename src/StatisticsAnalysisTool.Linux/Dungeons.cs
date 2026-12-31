@@ -1,6 +1,14 @@
 using System.Text.Json;
 using StatisticsAnalysisTool.Network;
 
+internal sealed class LootBox
+{
+    public long Source { get; set; }
+    public int Rarity { get; set; } = -1; // -1 : inconnue (sac, corps)
+    public bool Boss { get; set; }
+    public Dictionary<int, long> Items { get; set; } = new();
+}
+
 // Runs de donjon (équivalent de DungeonController), gardés dans dungeons.json.
 internal sealed class Run
 {
@@ -19,8 +27,11 @@ internal sealed class Run
     public string? KilledBy { get; set; }
     public Dictionary<int, long> Items { get; set; } = new();
     public Dictionary<int, int> Chests { get; set; } = new(); // rareté -> nombre
+    public List<LootBox> Boxes { get; set; } = new();
+    public int Players { get; set; } = 1;
+    public string Faction { get; set; } = "";
     public double Seconds => Math.Max(0, ((End ?? DateTime.UtcNow) - Start).TotalSeconds);
-    public Run Copy() { var c = (Run)MemberwiseClone(); c.Items = new(Items); c.Chests = new(Chests); return c; }
+    public Run Copy() { var c = (Run)MemberwiseClone(); c.Items = new(Items); c.Chests = new(Chests); c.Boxes = Boxes.Select(b => new LootBox { Source = b.Source, Rarity = b.Rarity, Boss = b.Boss, Items = new(b.Items) }).ToList(); return c; }
 }
 
 internal sealed partial class DamageMeter
@@ -112,8 +123,37 @@ internal sealed partial class DamageMeter
         if (_run is not null) _run.Items[item] = _run.Items.GetValueOrDefault(item) + quantity;
     }
 
+    private LootBox? Box(long source)
+    {
+        if (_run is null) return null;
+        var box = _run.Boxes.FirstOrDefault(b => b.Source == source);
+        if (box is null) _run.Boxes.Add(box = new LootBox { Source = source });
+        return box;
+    }
+
+    private void RunLoot(long source, int item, long quantity)
+    {
+        if (Box(source) is { } box) box.Items[item] = box.Items.GetValueOrDefault(item) + quantity;
+    }
+
+    private void RunChest(long source, int rarity, string name)
+    {
+        if (Box(source) is not { } box) return;
+        box.Rarity = rarity;
+        box.Boss = name.Contains("BOSS");
+    }
+
     private void UpdateRuns(EventCodes code, Dictionary<byte, object> p)
     {
+        if (_run is not null)
+        {
+            _run.Players = Math.Max(_run.Players, _party.Count);
+            if (_run.Faction.Length == 0 && code == EventCodes.NewMob && p.TryGetValue(1, out var mob))
+            {
+                var faction = MobData.ByIndex((int)Long(mob))?.Get("faction").ToLowerInvariant() ?? "";
+                _run.Faction = new[] { "keeper", "heretic", "morgana", "undead", "avalon" }.FirstOrDefault(faction.Contains) ?? "";
+            }
+        }
         if (code == EventCodes.NewRandomDungeonExit && _run is null)
         {
             var name = Text(p, 3);

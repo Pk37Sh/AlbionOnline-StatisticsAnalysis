@@ -41,6 +41,7 @@ internal sealed partial class DamageMeter
                 : seen.Name.Contains("_UNCOMMON") ? 1 : seen.Name.Contains("_STANDARD") ? 0 : -1;
         if (found < 0) found = 0;
         Log("chest:" + found, 1);
+        RunChest(chest, found, seen.Name);
         _chests.Remove(chest); // compté une seule fois
     }
 

@@ -64,6 +64,7 @@ internal sealed partial class DamageMeter
         if (_container is { } c && _corpses.ContainsKey(c.ObjectId))
             Log("corpse", _prices.GetValueOrDefault(item.Index) * item.Quantity);
         Record(_self, item.Index, item.Quantity, true);
+        if (_container is { } box) RunLoot(box.ObjectId, item.Index, item.Quantity);
     }
 
     // Le jeu peut aussi annoncer le même ramassage : on évite de le compter deux fois.

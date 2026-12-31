@@ -24,6 +24,7 @@ internal sealed class DungeonPanel : StackPanel
     private int _tier = -1, _level = -1;
     private string _drawn = "";
     private readonly HashSet<Guid> _selected = new();
+    private readonly HashSet<(Guid, long)> _open = new(); // coffres dépliés
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 8, Width = 230 };
     private readonly ToggleSwitch _tracking = new() { OnContent = "Le Traqueur est actif", OffContent = "Le Traqueur est inactif", IsChecked = true };
     private readonly StackPanel _body = new() { Spacing = 8 };
@@ -124,7 +125,7 @@ internal sealed class DungeonPanel : StackPanel
         var before = all.Where(r => r.Start < now - span && r.Start >= now - span - span).ToList();
 
         var signature = $"{Prices.Version}|" + string.Join(";", runs.Select(r =>
-            $"{r.Id}{r.Mode}{r.Tier}{r.Fame}{r.Silver}{r.Respec}{r.Items.Values.Sum()}{r.KilledBy}{r.End}{r.Chests.Values.Sum()}|{(r.End is null ? (int)r.Seconds / 10 : 0)}"));
+            $"{r.Id}{r.Mode}{r.Tier}{r.Fame}{r.Silver}{r.Respec}{r.Items.Values.Sum()}{r.KilledBy}{r.End}{r.Chests.Values.Sum()}|{r.Players}{r.Faction}{r.Boxes.Sum(b => b.Items.Count)}|{(r.End is null ? (int)r.Seconds / 10 : 0)}"));
         if (!force && signature == _drawn) return;
         _drawn = signature;
         _body.Children.Clear();
@@ -279,6 +280,11 @@ internal sealed class DungeonPanel : StackPanel
                 } }),
                 Text(TierName(run), 13, true, "#FF5C5C")
             } };
+            var banner = new Border
+            {
+                Child = head, Padding = new Thickness(8), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(4), MinHeight = 140,
+                Background = new ImageBrush { Source = MeterWindow.Asset(Banner(run)), Stretch = Stretch.UniformToFill, Opacity = .4 }
+            };
             var gains = new StackPanel { Width = 330, Spacing = 4 };
             var h = run.Seconds / 3600;
             void Gain(string label, string icon, double v)
@@ -294,21 +300,80 @@ internal sealed class DungeonPanel : StackPanel
 
             var middle = new StackPanel { Width = 360, Spacing = 4 };
             if (run.KilledBy is { } killer) middle.Children.Add(Box(Row(Icon("skull_red", 28), Text($"tué(e) par {killer}")), "#E5484D"));
-            foreach (var (index, quantity) in run.Items.OrderByDescending(i => Prices.Value([i.Key], meter.Server) * i.Value).Take(5))
-                middle.Children.Add(Row(Icons.For(index), Text($"{ItemNames.Get(index)}  x{quantity}")));
-            if (run.Items.Count > 5) middle.Children.Add(Text($"+{run.Items.Count - 5} autres objets", 13, false, "#3AA6E8"));
-
-            var opened = new WrapPanel();
-            string[] colors = ["green", "blue", "purple", "gold"];
-            foreach (var (rarity, count) in run.Chests.OrderBy(c => c.Key))
-                opened.Children.Add(Box(Row(Icon("chest_" + colors[Math.Clamp(rarity, 0, 3)], 32), Text($"x{count}", 15, true))));
-            middle.Children.Insert(0, opened);
+            var boxes = run.Boxes.ToList();
+            // Butin annoncé sans coffre connu (et anciens runs).
+            var rest = run.Items.ToDictionary(i => i.Key, i => i.Value - boxes.Sum(b => b.Items.GetValueOrDefault(i.Key)))
+                .Where(i => i.Value > 0).ToDictionary(i => i.Key, i => i.Value);
+            if (rest.Count > 0) boxes.Add(new LootBox { Source = -1, Items = rest });
+            var all3 = _open.Contains((run.Id, -2));
+            foreach (var box in boxes.Take(all3 ? boxes.Count : 3)) middle.Children.Add(BoxView(run.Id, box));
+            if (boxes.Count > 3) middle.Children.Add(Link(all3 ? "Moins de coffres" : $"+{boxes.Count - 3} autres coffres", (run.Id, -2)));
 
             var check = new CheckBox { IsChecked = _selected.Contains(run.Id) };
             check.IsCheckedChanged += (_, _) => { if (check.IsChecked == true) _selected.Add(run.Id); else _selected.Remove(run.Id); };
-            var side = new StackPanel { Spacing = 4, Children = { check, Text(Duration(run.Seconds)) } };
+            var side = new StackPanel { Spacing = 4, Children = { check, Text($"{run.Players} Joueurs"), Row(Symbol(Clock, 16), Text(Duration(run.Seconds))) } };
 
-            _body.Children.Add(Box(new WrapPanel { Children = { head, gains, middle, side } }));
+            _body.Children.Add(Box(new WrapPanel { Children = { banner, gains, middle, side } }));
         }
+    }
+
+    private static string Banner(Run run) => run.Mode switch
+    {
+        "Donjon corrompu" => "corrupted_banner",
+        "Hellgate" => "hellgate_banner",
+        "Mists" => "mists_banner",
+        "Profondeurs Abyssales" => "abyssal_depths_banner",
+        "Ancient Lands" => "dragon_area_banner",
+        _ => $"faction_{(run.Faction.Length > 0 ? run.Faction : "unknown")}_banner"
+    };
+
+    private Control Link(string text, (Guid, long) key)
+    {
+        var link = new Button { Content = text, Background = Brushes.Transparent, Foreground = Brush.Parse("#3AA6E8"), Padding = new Thickness(0, 4) };
+        link.Click += (_, _) =>
+        {
+            if (!_open.Remove(key)) _open.Add(key);
+            Draw(true);
+        };
+        return link;
+    }
+
+    private Control BoxView(Guid run, LootBox box)
+    {
+        var rarity = Math.Clamp(box.Rarity, -1, 3);
+        string color = rarity switch { 0 => "#5CE08A", 1 => "#4FD8E8", 2 => "#C76BE8", 3 => "#E8B84F", _ => "#4A535C" };
+        string name = rarity switch { 0 => "Commun", 1 => "Peu commun", 2 => "Rare", 3 => "Légendaire", _ => "Inconnu" };
+        var kind = box.Boss ? "Coffre de boss" : rarity < 0 ? "Butin" : "Coffre normal";
+        var icon = rarity switch { 0 => "chest_green", 1 => "chest_blue", 2 => "chest_purple", 3 => "chest_gold", _ => "bag" };
+        double Value(KeyValuePair<int, long> i) => Prices.Value([i.Key], _meter!.Server) * i.Value;
+        var items = box.Items.OrderByDescending(Value).ToList();
+
+        var panel = new StackPanel { Spacing = 4 };
+        panel.Children.Add(Row(Icon(icon, 36), new StackPanel
+        {
+            Children = { Text($"{name} · {kind}", 13, true, color), Text($"Valeur totale {Short(items.Sum(Value))}") }
+        }));
+        if (items.Count == 0) return Box(panel, color);
+        panel.Children.Add(Row(Icons.For(items[0].Key), new StackPanel
+        {
+            Children = { Text(ItemNames.Get(items[0].Key), 13, true), Text($"{Short(Value(items[0]))}  x{items[0].Value}", 12) }
+        }));
+        if (items.Count == 1) return Box(panel, color);
+        var open = _open.Contains((run, box.Source));
+        if (open)
+        {
+            var grid = new WrapPanel();
+            foreach (var item in items.Skip(1))
+            {
+                var cell = Row(Icons.For(item.Key), Text($"x{item.Value}", 12, true));
+                cell.Spacing = 0;
+                cell.Margin = new Thickness(0, 0, 8, 4);
+                ToolTip.SetTip(cell, ItemNames.Get(item.Key));
+                grid.Children.Add(cell);
+            }
+            panel.Children.Add(grid);
+        }
+        panel.Children.Add(Link(open ? "Montrer moins d'objets" : $"+{items.Count - 1} autres objets", (run, box.Source)));
+        return Box(panel, color);
     }
 }
