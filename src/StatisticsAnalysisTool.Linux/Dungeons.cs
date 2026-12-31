@@ -18,8 +18,9 @@ internal sealed class Run
     public double Favor { get; set; }
     public string? KilledBy { get; set; }
     public Dictionary<int, long> Items { get; set; } = new();
+    public Dictionary<int, int> Chests { get; set; } = new(); // rareté -> nombre
     public double Seconds => Math.Max(0, ((End ?? DateTime.UtcNow) - Start).TotalSeconds);
-    public Run Copy() { var c = (Run)MemberwiseClone(); c.Items = new(Items); return c; }
+    public Run Copy() { var c = (Run)MemberwiseClone(); c.Items = new(Items); c.Chests = new(Chests); return c; }
 }
 
 internal sealed partial class DamageMeter
@@ -102,6 +103,8 @@ internal sealed partial class DamageMeter
         else if (kind == "silver") _run.Silver += value;
         else if (kind == "might") _run.Might += value;
         else if (kind == "favor") _run.Favor += value;
+        else if (kind.StartsWith("chest:") && int.TryParse(kind[6..], out var rarity))
+            _run.Chests[rarity] = _run.Chests.GetValueOrDefault(rarity) + (int)value;
     }
 
     private void RunItem(int item, long quantity)

@@ -25,7 +25,7 @@ internal sealed class DungeonPanel : StackPanel
     private string _drawn = "";
     private readonly HashSet<Guid> _selected = new();
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 8, Width = 230 };
-    private readonly CheckBox _tracking = new() { Content = "Le Traqueur est actif", IsChecked = true };
+    private readonly ToggleSwitch _tracking = new() { OnContent = "Le Traqueur est actif", OffContent = "Le Traqueur est inactif", IsChecked = true };
     private readonly StackPanel _body = new() { Spacing = 8 };
 
     public DungeonPanel()
@@ -101,6 +101,14 @@ internal sealed class DungeonPanel : StackPanel
     private static string Short(double v) =>
         Math.Abs(v) >= 1e6 ? $"{v / 1e6:0.00}M" : Math.Abs(v) >= 1e3 ? $"{v / 1e3:0.00}K" : $"{v:0}";
 
+    private const string Clock = "M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 Z M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z M11,6 H13 V11.6 L17,14 L16,15.7 L11,12.7 Z";
+    private const string Runner = "M13.5,5.5c1.1,0,2-0.9,2-2s-0.9-2-2-2s-2,0.9-2,2S12.4,5.5,13.5,5.5z M9.8,8.9L7,23h2.1l1.8-8l2.1,2v6h2v-7.5l-2.1-2l0.6-3C14.8,12,16.8,13,19,13v-2c-1.9,0-3.5-1-4.3-2.4l-1-1.6c-0.4-0.6-1-1-1.7-1c-0.3,0-0.5,0.1-0.8,0.1L6,8.3V13h2V9.6L9.8,8.9z";
+
+    private static Control Symbol(string data, double size) => new PathIcon
+    {
+        Data = Geometry.Parse(data), Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top
+    };
+
     private static string Duration(double seconds) => TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss");
 
     private static string TierName(Run r) => r.Tier == 0 ? "T?" : r.Level > 0 ? $"T{r.Tier}.{r.Level}" : $"T{r.Tier}";
@@ -116,7 +124,7 @@ internal sealed class DungeonPanel : StackPanel
         var before = all.Where(r => r.Start < now - span && r.Start >= now - span - span).ToList();
 
         var signature = $"{Prices.Version}|" + string.Join(";", runs.Select(r =>
-            $"{r.Id}{r.Mode}{r.Tier}{r.Fame}{r.Silver}{r.Respec}{r.Items.Values.Sum()}{r.KilledBy}{r.End}"));
+            $"{r.Id}{r.Mode}{r.Tier}{r.Fame}{r.Silver}{r.Respec}{r.Items.Values.Sum()}{r.KilledBy}{r.End}{r.Chests.Values.Sum()}|{(r.End is null ? (int)r.Seconds / 10 : 0)}"));
         if (!force && signature == _drawn) return;
         _drawn = signature;
         _body.Children.Clear();
@@ -127,18 +135,18 @@ internal sealed class DungeonPanel : StackPanel
 
         // Cartes de totaux, comparées à la période précédente.
         var cards = new WrapPanel();
-        void Card(string label, string icon, double total, double old, string shown, string rate = "", bool bad = false)
+        void Card(string label, Control icon, double total, double old, string shown, string rate = "", bool bad = false, Func<double, string>? format = null)
         {
             var delta = total - old;
             var percent = old != 0 ? delta / old * 100 : delta > 0 ? 100 : 0;
             var color = delta == 0 ? "#A2AFBA" : delta > 0 != bad ? "#3AD66B" : "#E5484D";
             var mark = delta > 0 ? "▲ " : delta < 0 ? "▼ " : "— ";
-            var card = Box(Row(Icon(icon, 28), new StackPanel
+            var card = Box(Row(icon, new StackPanel
             {
                 Children =
                 {
                     Text(label), Row(Text(shown, 24, true), Text(rate, 14, true, "#A2AFBA")),
-                    Text($"{mark}{Short(Math.Abs(delta))} ({percent:0.00}%)", 13, false, color)
+                    Text($"{mark}{(format ?? (Func<double, string>)Short)(Math.Abs(delta))} ({percent:0.00}%)", 13, false, color)
                 }
             }));
             card.MinWidth = 260;
@@ -147,21 +155,21 @@ internal sealed class DungeonPanel : StackPanel
         void Total(string label, string icon, Func<Run, double> get)
         {
             var sum = runs.Sum(get);
-            Card(label, icon, sum, before.Sum(get), Short(sum), PerHour(sum));
+            Card(label, Icon(icon, 28), sum, before.Sum(get), Short(sum), PerHour(sum));
         }
-        Card("Nombre total de Run", "dungeon", runs.Count, before.Count, $"{runs.Count}");
+        Card("Nombre total de Run", Symbol(Runner, 28), runs.Count, before.Count, $"{runs.Count}");
         Total("Renommée totale", "fame", r => r.Fame);
         Total("Total Re-Spécialisation", "respec", r => r.Respec);
         Total("Puissance totale", "might", r => r.Might);
         Total("Faveur totale", "favor", r => r.Favor);
         Total("Argent total", "silver", r => r.Silver);
         var loot = values.Values.Sum();
-        Card("Valeur totale pillée", "bag", loot, before.Sum(meter.RunValue), Short(loot), PerHour(loot));
+        Card("Valeur totale pillée", Icon("static_chest", 28), loot, before.Sum(meter.RunValue), Short(loot), PerHour(loot));
         var deaths = runs.Count(r => r.KilledBy is not null);
-        Card("Morts en donjons", "skull", deaths, before.Count(r => r.KilledBy is not null), $"{deaths}", bad: true);
+        Card("Morts en donjons", Icon("skull", 28), deaths, before.Count(r => r.KilledBy is not null), $"{deaths}", bad: true);
         var average = runs.Count > 0 ? runs.Average(r => r.Seconds) : 0;
         var oldAverage = before.Count > 0 ? before.Average(r => r.Seconds) : 0;
-        Card("Durée moyenne de Run", "dungeon", average, oldAverage, $"{average / 60:0}m", bad: true);
+        Card("Durée moyenne de Run", Symbol(Clock, 28), average, oldAverage, $"{average / 60:0}m", bad: true, format: s => $"{s / 60:0}m");
         _body.Children.Add(cards);
 
         // Aperçu des donjons.
@@ -172,18 +180,31 @@ internal sealed class DungeonPanel : StackPanel
         var map = runs.Where(r => r.Map.Length > 0).GroupBy(r => r.Map).MaxBy(g => g.Average(r => values[r.Id]));
         var fastest = runs.Where(r => r.End is not null).MinBy(r => r.Seconds);
         var overview = new UniformGrid { Columns = 3 };
-        void Tile(string title, string value, string detail) => overview.Children.Add(Box(new StackPanel
+        void Tile(string title, Control icon, string value, string detail)
         {
-            Spacing = 4, Children = { Text(title), Text(value, 20, true), Text(detail, 12, false, "#A2AFBA") }
-        }));
-        Tile("Tiers le plus rentable", rich is null ? "—" : $"{rich.Key}  {Short(rich.Sum(r => values[r.Id]))}", "Valeur du butin");
-        Tile("Tiers le plus joué", played is null ? "—" : $"{played.Key}  {played.Count()}", "tours");
-        Tile("Butin le plus précieux", runs.Any(r => r.Items.Count > 0) ? ItemNames.Get(item) : "—",
-            runs.Any(r => r.Items.Count > 0) ? Short(Prices.Value([item], meter.Server)) : "0");
-        Tile("Meilleure carte de donjon", map?.Key ?? "—", "Moyenne de butin");
-        Tile("Run le plus rapide", fastest is null ? "—" : Duration(fastest.Seconds), fastest is null ? "" : TierName(fastest));
-        // Les coffres par run ne sont pas encore suivis (étape 2).
-        Tile("Moyenne de coffre / Run", "—", "à venir");
+            var main = Text(value, 17, true);
+            main.TextWrapping = TextWrapping.Wrap;
+            main.MaxWidth = 130;
+            overview.Children.Add(Box(new StackPanel
+            {
+                Spacing = 6,
+                Children = { Text(title), Row(icon, new StackPanel { Children = { main, Text(detail, 12, false, "#A2AFBA") } }) }
+            }));
+        }
+        static Control Badge(string text, string color) => new Border
+        {
+            Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = Brush.Parse(color),
+            Child = new TextBlock { Text = text, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        };
+        var hasItem = runs.Any(r => r.Items.Count > 0);
+        Tile("Tiers le plus rentable", Badge(rich?.Key ?? "—", "#2389C9"), Short(rich?.Sum(r => values[r.Id]) ?? 0), "Valeur du butin");
+        Tile("Tiers le plus joué", Badge(played?.Key ?? "—", "#22C05A"), $"{played?.Count() ?? 0}", "tours");
+        Tile("Butin le plus précieux", hasItem ? Icons.For(item) : new Panel(), hasItem ? ItemNames.Get(item) : "—",
+            hasItem ? Short(Prices.Value([item], meter.Server)) : "0");
+        Tile("Meilleure carte de donjon", Icon("dungeon", 36), map?.Key ?? "—", "Moyenne de butin");
+        Tile("Run le plus rapide", Symbol(Clock, 36), fastest is null ? "—" : Duration(fastest.Seconds), fastest is null ? "" : TierName(fastest));
+        var chests = runs.Count > 0 ? runs.Average(r => r.Chests.Values.Sum()) : 0;
+        Tile("Moyenne de coffre / Run", Icon("static_chest", 36), $"{chests:0.00}", "");
 
         // Efficacité de run.
         var table = new StackPanel { Spacing = 8, Children = { Text("Efficacité de run", 16, true, "#3AA6E8") } };
@@ -208,14 +229,10 @@ internal sealed class DungeonPanel : StackPanel
             table.Children.Add(Row(name, Bar(g.Average(r => values[r.Id]), maxLoot, "#3AA6E8"),
                 Bar(g.Average(r => r.Fame), maxFame, "#F9484A"), Text($"{g.Average(r => r.Seconds) / 60:0}m")));
         }
-        _body.Children.Add(new WrapPanel
-        {
-            Children =
-            {
-                Box(new StackPanel { Width = 620, Spacing = 8, Children = { Text("Aperçu des donjons", 16, true), overview } }),
-                Box(table)
-            }
-        });
+        var left = Box(new StackPanel { Width = 620, Spacing = 8, Children = { Text("Aperçu des donjons", 16, true), overview } });
+        var right = Box(table);
+        Grid.SetColumn(right, 1);
+        _body.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { left, right } });
 
         // Paramètres et réinitialisation.
         Button Red(string label, Func<Run, bool> match)
@@ -273,13 +290,19 @@ internal sealed class DungeonPanel : StackPanel
             Gain("Renommée", "fame", run.Fame);
             Gain("Re-Spécialisation", "respec", run.Respec);
             Gain("Argent", "silver", run.Silver);
-            Gain("Valeur totale", "bag", values[run.Id]);
+            Gain("Valeur totale", "static_chest", values[run.Id]);
 
             var middle = new StackPanel { Width = 360, Spacing = 4 };
             if (run.KilledBy is { } killer) middle.Children.Add(Box(Row(Icon("skull_red", 28), Text($"tué(e) par {killer}")), "#E5484D"));
             foreach (var (index, quantity) in run.Items.OrderByDescending(i => Prices.Value([i.Key], meter.Server) * i.Value).Take(5))
                 middle.Children.Add(Row(Icons.For(index), Text($"{ItemNames.Get(index)}  x{quantity}")));
             if (run.Items.Count > 5) middle.Children.Add(Text($"+{run.Items.Count - 5} autres objets", 13, false, "#3AA6E8"));
+
+            var opened = new WrapPanel();
+            string[] colors = ["green", "blue", "purple", "gold"];
+            foreach (var (rarity, count) in run.Chests.OrderBy(c => c.Key))
+                opened.Children.Add(Box(Row(Icon("chest_" + colors[Math.Clamp(rarity, 0, 3)], 32), Text($"x{count}", 15, true))));
+            middle.Children.Insert(0, opened);
 
             var check = new CheckBox { IsChecked = _selected.Contains(run.Id) };
             check.IsCheckedChanged += (_, _) => { if (check.IsChecked == true) _selected.Add(run.Id); else _selected.Remove(run.Id); };

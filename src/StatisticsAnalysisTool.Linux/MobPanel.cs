@@ -62,7 +62,7 @@ internal sealed class MobPanel : StackPanel
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase(code.Replace('_', ' ').ToLowerInvariant());
 
     private static Dictionary<string, Uri>? _avatars;
-    private static readonly Dictionary<string, Bitmap> Loaded = new();
+    private static readonly Dictionary<string, Bitmap> Avatars = new();
 
     private static Control Avatar(MobData.Mob? mob)
     {
@@ -72,7 +72,7 @@ internal sealed class MobPanel : StackPanel
         if (!_avatars.ContainsKey(name)) name = "p_questgiver_client";
         var image = new Image { Width = 52, Height = 52, Margin = new Thickness(0, 0, 14, 0) };
         if (_avatars.TryGetValue(name, out var uri))
-            image.Source = Loaded.TryGetValue(name, out var cached) ? cached : Loaded[name] = new Bitmap(AssetLoader.Open(uri));
+            image.Source = Avatars.TryGetValue(name, out var cached) ? cached : Avatars[name] = new Bitmap(AssetLoader.Open(uri));
         return image;
     }
 
