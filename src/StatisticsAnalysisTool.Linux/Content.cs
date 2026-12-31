@@ -130,6 +130,7 @@ internal sealed partial class DamageMeter
                 FlushTime();
                 _visitStart = _history.Count;
                 SetContent(_exitMode ?? Contents.Others);
+                EnterRun(_content!, cluster, true);
                 Log("visit", 1);
             }
             else
@@ -140,6 +141,7 @@ internal sealed partial class DamageMeter
                 if (cluster != previous)
                 {
                     SetContent(content);
+                    EnterRun(content, cluster);
                     Log("visit", 1);
                 }
             }
@@ -181,6 +183,7 @@ internal sealed partial class DamageMeter
         _modeKnown = true;
         if (mode == _content) return;
         SetContent(mode);
+        RunMode(mode);
         for (var i = _visitStart; i < _history.Count; i++) _history[i] = _history[i] with { W = mode, M = mode };
         RewriteHistory();
     }

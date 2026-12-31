@@ -46,6 +46,7 @@ internal sealed partial class DamageMeter
     public void Save()
     {
         SaveHistory();
+        SaveRuns();
         try
         {
             lock (_sync)

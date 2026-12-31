@@ -81,6 +81,7 @@ internal sealed partial class DamageMeter
             }
             _recent.Add((item, quantity, fromChest, DateTime.UtcNow));
             LogItem(item, quantity);
+            RunItem(item, quantity);
         }
         _loot[(looter, item)] = _loot.GetValueOrDefault((looter, item)) + quantity;
     }

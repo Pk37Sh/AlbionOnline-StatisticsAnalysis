@@ -40,6 +40,7 @@ internal sealed partial class DamageMeter
         var gain = new Gain(DateTime.UtcNow, kind, value, _session, _self, Server, _content, M: MapName);
         _history.Add(gain);
         _pending.Add(gain);
+        AddToRun(kind, value);
     }
 
     private void FlushTime()
