@@ -66,6 +66,7 @@ internal sealed class MeterWindow : Window
     private readonly LootPanel _lootStats = new();
     private readonly CombatPanel _combat = new();
     private readonly EconomyPanel _economy = new();
+    private readonly MobPanel _mobStats = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
     private readonly ComboBox _sessions = new() { Width = 270 };
@@ -111,6 +112,7 @@ internal sealed class MeterWindow : Window
 
         _ = Task.Run(ItemNames.LoadAsync);
         _ = Task.Run(Contents.LoadAsync);
+        _ = Task.Run(MobData.LoadAsync);
         _captureError = Capture.Start(meter);
         Icon = new WindowIcon(Asset("sat-icon"));
 
@@ -345,6 +347,7 @@ internal sealed class MeterWindow : Window
         _combat.Update(_meter.Fights(period, _sessionFilter, content), totals.GetValueOrDefault("corpse"), _meter.Self, _meter.Server);
         var (sessions, highestRepair) = _meter.Spending(period, _sessionFilter, content);
         _economy.Update(totals, sessions, highestRepair);
+        _mobStats.Update(_meter.Kills(period, _sessionFilter, content), hours);
         Control Gain(string label, string icon, string kind) =>
             Card(label, icon, totals.GetValueOrDefault(kind), totals.GetValueOrDefault(kind) / hours);
 
@@ -530,7 +533,7 @@ internal sealed class MeterWindow : Window
                 Tab("Butin", _lootStats),
                 Tab("Combat", _combat),
                 Tab("Economie", _economy),
-                Soon("Mobs")
+                Tab("Mobs", _mobStats)
             }
         };
         // Sous-onglets encadrés, comme dans l'original.

@@ -37,6 +37,7 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\skull_gold.png" Link="Icons\skull_gold.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\repair_cross.png" Link="Icons\repair_cross.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\quality_border.png" Link="Icons\quality_border.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MobAvatars\*.png" Link="MobAvatars\%(Filename)%(Extension)" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
