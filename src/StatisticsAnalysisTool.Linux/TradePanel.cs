@@ -25,6 +25,7 @@ internal sealed class TradePanel : Grid
 
     private DamageMeter? _meter;
     private Dictionary<string, CatalogItem> _items = new();
+    private Dictionary<string, string> _categoryNames = new();
     private bool _loading;
     private string _drawn = "";
     private int _tier = -1, _level = -1, _page;
@@ -190,6 +191,7 @@ internal sealed class TradePanel : Grid
         try
         {
             var catalog = await Task.Run(() => Catalog.LoadAsync());
+            _categoryNames = catalog.Categories.ToDictionary(c => c.Id, c => c.Name);
             _items = catalog.Items.GroupBy(i => i.Unique).ToDictionary(g => g.Key, g => g.First());
             Draw(true);
         }
@@ -263,7 +265,7 @@ internal sealed class TradePanel : Grid
         var at = t.Item.IndexOf('@');
         var level = at >= 0 && int.TryParse(t.Item[(at + 1)..], out var l) ? l : 0;
         return (text.Length == 0 || Title(t).Contains(text, StringComparison.CurrentCultureIgnoreCase) || t.Item.Contains(text, StringComparison.OrdinalIgnoreCase))
-            && (_tier < 0 || tier == _tier) && (_level < 0 || level == _level) && (_place.Length == 0 || t.City == _place);
+            && (_tier < 0 || tier == _tier) && (_level < 0 || level == _level) && (_place.Length == 0 || t.City.Replace(" Portal", "") == _place);
     }
 
     private void Draw(bool force)
@@ -493,11 +495,12 @@ internal sealed class TradePanel : Grid
         } };
         foreach (var (name, color) in Places)
         {
-            var part = _filtered.Where(t => t.City == name).ToList();
+            var part = _filtered.Where(t => t.City.Replace(" Portal", "") == name).ToList();
             var sales = part.Where(t => t.IsSale).ToList();
             var net = part.Sum(t => t.Net);
             var sold = Sold(part);
             var category = sales.Where(t => Item(t) is not null).GroupBy(t => Item(t)!.Path[0]).MaxBy(g => g.Sum(t => t.Quantity))?.Key ?? "—";
+            category = _categoryNames.GetValueOrDefault(category, category);
             table.Children.Add(Row(Cell(name, 160, color), Cell($"{sales.Count} / {Money(sold)}", 160), Cell($"{part.Count - sales.Count} / {Money(Bought(part))}", 160),
                 Cell(Money(net), 100, net < 0 ? Red : Green), Cell($"{(sold > 0 ? net / sold * 100 : 0):0.0}%", 80), Cell(Money(part.Sum(t => t.Tax)), 100, Red), Cell(category, 200)));
         }
