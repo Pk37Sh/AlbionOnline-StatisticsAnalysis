@@ -8,7 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 
 // Onglet « Recherche d'objet » : liste et filtres à gauche, prix à droite.
-internal sealed class SearchPanel : Grid
+internal sealed partial class SearchPanel : Grid
 {
     private static readonly (string Name, string Color)[] Cities =
     [
@@ -43,6 +43,7 @@ internal sealed class SearchPanel : Grid
     private readonly StackPanel _table = new(), _qualityTable = new(), _legend = new();
     private readonly PriceChart _chart = new() { Height = 240 };
     private readonly Control _detail;
+    private readonly TabItem _infoTab = new() { Header = "Information" };
 
     private static ComboBox Combo() => new() { HorizontalAlignment = HorizontalAlignment.Stretch };
 
@@ -74,6 +75,7 @@ internal sealed class SearchPanel : Grid
         _level.SelectionChanged += (_, _) => Filter();
         _text.TextChanged += (_, _) => Filter();
         _onlyFavorites.IsCheckedChanged += (_, _) => Filter();
+        _onlyAlerts.IsCheckedChanged += (_, _) => Filter();
 
         var reset = new Button { Content = "⟳", FontSize = 18, Margin = new Thickness(6, 0, 0, 0) };
         reset.Click += (_, _) =>
@@ -81,6 +83,7 @@ internal sealed class SearchPanel : Grid
             _resetting = true;
             _text.Text = "";
             _onlyFavorites.IsChecked = false;
+            _onlyAlerts.IsChecked = false;
             _tier.SelectedIndex = _level.SelectedIndex = -1;
             _categories[0].SelectedIndex = -1;
             for (var i = 1; i < 4; i++) _categories[i].ItemsSource = null;
@@ -93,7 +96,7 @@ internal sealed class SearchPanel : Grid
         search.Children.Add(_text);
 
         var left = new DockPanel { Margin = new Thickness(0, 0, 10, 0) };
-        var top = Box(new StackPanel { Spacing = 8, Children = { search, filters, _onlyFavorites } });
+        var top = Box(new StackPanel { Spacing = 8, Children = { search, filters, _onlyFavorites, _onlyAlerts } });
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(_count, Dock.Bottom);
         left.Children.Add(top);
@@ -124,9 +127,14 @@ internal sealed class SearchPanel : Grid
                     new WrapPanel { Children = { _city, quality } }, Wide(_table),
                     Box(new StackPanel { Spacing = 6, Children = { Label("Historique"), period, _legend, _chart } })
                 } } },
-                new TabItem { Header = "Qualité", Content = Wide(_qualityTable) }
+                new TabItem { Header = "Qualité", Content = Wide(_qualityTable) },
+                new TabItem { Header = "Prix réel", Content = Wide(_realTable) },
+                new TabItem { Header = "Suivi", Content = _tracking },
+                _infoTab
             }
         };
+        tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, tabs) && _infoTab.IsSelected) _ = DrawInfo(); };
+        _infoTab.Content = _info;
         _detail = new ScrollViewer { Content = new StackPanel { Spacing = 8, Children = { _header, tabs } }, IsVisible = false };
         SetColumn(_detail, 1);
         Children.Add(_detail);
@@ -166,6 +174,7 @@ internal sealed class SearchPanel : Grid
     public void Update(DamageMeter meter)
     {
         _meter = meter;
+        CheckAlertsIfDue();
         if (_catalog is null && !_loading && IsEffectivelyVisible) _ = LoadCatalog();
     }
 
@@ -207,7 +216,8 @@ internal sealed class SearchPanel : Grid
             && path.Select((id, d) => id is null || i.Path[d] == id).All(ok => ok)
             && (_tier.SelectedIndex <= 0 || i.Tier == _tier.SelectedIndex)
             && (_level.SelectedIndex <= 0 || i.Level == _level.SelectedIndex - 1)
-            && (_onlyFavorites.IsChecked != true || _favorites.Contains(i.Unique))).ToList();
+            && (_onlyFavorites.IsChecked != true || _favorites.Contains(i.Unique))
+            && (_onlyAlerts.IsChecked != true || Alerts.Any(a => a.Active && a.Unique == i.Unique))).ToList();
         _list.ItemsSource = found;
         _count.Text = $"{found.Count}/{_catalog.Items.Count}";
     }
@@ -254,6 +264,9 @@ internal sealed class SearchPanel : Grid
         DrawChart();
         _ = LoadPrices();
         _ = LoadHistory();
+        _ = LoadGold();
+        DrawTracking();
+        _ = DrawInfo();
     }
 
     private async Task LoadPrices()
@@ -368,6 +381,7 @@ internal sealed class SearchPanel : Grid
     {
         _table.Children.Clear();
         _qualityTable.Children.Clear();
+        DrawReal();
         string[] fields = ["sell_price_min", "sell_price_max", "buy_price_min", "buy_price_max"];
         _table.Children.Add(TableRow("Emplacement", "#181E24",
             ["Prix de vente MIN", "Date (vente MIN)", "Prix de vente MAX", "Date (vente MAX)", "Prix d'achat MIN", "Date (Achat MIN)", "Prix d'achat MAX", "Date (Achat MAX)"], 120));
@@ -426,10 +440,11 @@ internal sealed class PriceChart : Control
         if (_series.Count == 0) return;
         var all = _series.SelectMany(s => s.Points).ToList();
         DateTime first = all.Min(p => p.Time), last = all.Max(p => p.Time);
-        double max = Math.Max(1, all.Max(p => p.Price)), span = Math.Max(1, (last - first).TotalSeconds);
+        var sorted = all.Select(p => p.Price).OrderBy(v => v).ToList();
+        double max = Math.Max(1, Math.Min(sorted[^1], sorted[(int)(sorted.Count * .9)] * 2.5)), span = Math.Max(1, (last - first).TotalSeconds);
         var width = Bounds.Width - 70;
         var height = Bounds.Height - 30;
-        Point At((DateTime Time, double Price) p) => new(60 + (p.Time - first).TotalSeconds / span * width, 5 + height - p.Price / max * height);
+        Point At((DateTime Time, double Price) p) => new(60 + (p.Time - first).TotalSeconds / span * width, 5 + height - Math.Min(p.Price, max) / max * height);
         void Write(string text, double x, double y) => context.DrawText(
             new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.Gray), new Point(x, y));
         Write($"{max:N0}", 0, 0);
