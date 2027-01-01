@@ -67,6 +67,7 @@ internal sealed class MeterWindow : Window
     private readonly CombatPanel _combat = new();
     private readonly EconomyPanel _economy = new();
     private readonly DungeonPanel _dungeons = new();
+    private readonly SearchPanel _itemSearch = new();
     private readonly MobPanel _mobStats = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
@@ -130,7 +131,7 @@ internal sealed class MeterWindow : Window
             Items =
             {
                 Page("Tableau de bord", Dashboard()),
-                Soon("Recherche d'objet"),
+                new TabItem { Header = "Recherche d'objet", Content = _itemSearch },
                 Tab("Traqueur de butin", clear, _loot),
                 Tab("Donjons", _dungeons),
                 Tab("Compteur de dégâts", party, reset, _damage),
@@ -189,6 +190,7 @@ internal sealed class MeterWindow : Window
         RefreshStatus();
         RefreshSessions();
         _dungeons.Update(_meter);
+        _itemSearch.Update(_meter);
         RefreshCards();
 
         _damage.Children.Clear();

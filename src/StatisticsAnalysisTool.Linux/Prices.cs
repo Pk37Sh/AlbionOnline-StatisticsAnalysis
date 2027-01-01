@@ -54,7 +54,7 @@ internal static class Prices
             try
             {
                 var names = string.Join(",", batch.Select(k => Uri.EscapeDataString(k.Split('|')[1])));
-                using var document = JsonDocument.Parse(await Client.GetStringAsync(
+                using var document = JsonDocument.Parse(await Aodp.GetStringAsync(
                     $"https://{host}.albion-online-data.com/api/v2/stats/prices/{names}.json"));
                 var found = document.RootElement.EnumerateArray()
                     .Select(e => (Name: e.GetProperty("item_id").GetString() ?? "", Price: e.GetProperty("sell_price_min").GetDouble()))
