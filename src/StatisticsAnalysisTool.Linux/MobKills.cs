@@ -8,7 +8,7 @@ internal sealed partial class DamageMeter
 
     private void UpdateMobs(EventCodes code, Dictionary<byte, object> p)
     {
-        if (!p.TryGetValue(0, out var first)) return;
+        if (code is not (EventCodes.NewMob or EventCodes.HealthUpdate or EventCodes.HealthUpdates) || !p.TryGetValue(0, out var first)) return;
         var id = Long(first);
         if (code == EventCodes.NewMob && p.TryGetValue(1, out var index))
         {
