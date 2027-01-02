@@ -91,6 +91,15 @@ internal static partial class Pcap
 {
     private const string Library = "libpcap.so.0.8";
 
+    // Ce nom est propre à Debian et Ubuntu : Fedora et Arch fournissent « libpcap.so.1 ».
+    static Pcap() => NativeLibrary.SetDllImportResolver(typeof(Pcap).Assembly, (name, assembly, path) =>
+    {
+        if (name != Library) return IntPtr.Zero;
+        foreach (var candidate in new[] { Library, "libpcap.so.1", "libpcap.so" })
+            if (NativeLibrary.TryLoad(candidate, assembly, path, out var handle)) return handle;
+        return IntPtr.Zero;
+    });
+
     [LibraryImport(Library, EntryPoint = "pcap_open_live", StringMarshalling = StringMarshalling.Utf8)]
     public static partial IntPtr OpenLive(string device, int snapLength, int promiscuous, int timeout, [Out] byte[] error);
 
