@@ -72,6 +72,7 @@ internal sealed class MeterWindow : Window
     private readonly GatherPanel _gathering = new();
     private readonly LootTrackerPanel _lootTracker = new();
     private readonly MapPanel _mapHistory = new();
+    private readonly StoragePanel _storage = new();
     private readonly MobPanel _mobStats = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
@@ -144,7 +145,7 @@ internal sealed class MeterWindow : Window
                 Soon("Fabrication"),
                 Soon("Groupe"),
                 Soon("Guilde"),
-                Soon("Historique de stockage"),
+                new TabItem { Header = "Historique de stockage", Content = _storage },
                 new TabItem { Header = "Historique des cartes", Content = _mapHistory },
                 Tab("Information du joueur", PlayerPage.Create(() => (_meter.Self, _meter.Server)))
             }
@@ -207,6 +208,7 @@ internal sealed class MeterWindow : Window
         _gathering.Update(_meter);
         _lootTracker.Update(_meter);
         _mapHistory.Update(_meter);
+        _storage.Update(_meter);
         RefreshCards();
 
         _damage.Children.Clear();

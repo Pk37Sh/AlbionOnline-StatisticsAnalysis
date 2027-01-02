@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 // Icônes officielles des objets, téléchargées une fois puis gardées en cache.
 internal static class Icons
@@ -26,6 +27,10 @@ internal static class Icons
     {
         try
         {
+            // Icônes fournies avec l'application, pour les objets absents du serveur officiel.
+            var bundled = new Uri($"avares://StatisticsAnalysisTool.Linux/ItemIcons/{name}.png");
+            if (AssetLoader.Exists(bundled)) return new Bitmap(AssetLoader.Open(bundled));
+
             var file = Path.Combine(Folder, name + ".png");
             if (!File.Exists(file))
             {

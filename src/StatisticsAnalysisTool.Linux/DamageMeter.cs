@@ -45,6 +45,7 @@ internal sealed partial class DamageMeter
             AddLoot(code, p);
             AddHarvest(code, p);
             TrackContainers(code, p);
+            UpdateVaults(code, p);
         }
 
         if (code == EventCodes.NewCharacter && p.TryGetValue(0, out var id) && p.TryGetValue(1, out var name))

@@ -47,6 +47,7 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_premium.png" Link="Icons\pickaxe_premium.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_repeat.png" Link="Icons\pickaxe_repeat.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MiniMapMarker\minimapmarker_*.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="ItemIcons\*.png" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />

@@ -191,7 +191,11 @@ internal sealed partial class DamageMeter
             // La même carte arrive deux fois (changement de zone puis Join) : une seule visite.
             var previous = _cluster;
             _cluster = cluster;
-            if (cluster != previous) AddMapVisit(cluster, instance);
+            if (cluster != previous)
+            {
+                ResetVaultMemory();
+                AddMapVisit(cluster, instance);
+            }
             if (Contents.IsRandomDungeon(cluster))
             {
                 if (_inRandomDungeon) return;

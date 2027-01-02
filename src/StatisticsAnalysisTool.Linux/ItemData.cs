@@ -83,7 +83,7 @@ internal sealed class ItemData
         return data;
     }
 
-    private static IEnumerable<JsonElement> Many(JsonElement e, string name) =>
+    public static IEnumerable<JsonElement> Many(JsonElement e, string name) =>
         e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var v) ? []
         : v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [v];
 
