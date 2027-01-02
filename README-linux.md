@@ -1,4 +1,5 @@
-# Albion Stats pour Linux
+AlbionOnline - Statistics Analysis (Linux)
+===================
 
 Portage Linux de l'outil « AlbionOnline - Statistics Analysis Tool ».
 
