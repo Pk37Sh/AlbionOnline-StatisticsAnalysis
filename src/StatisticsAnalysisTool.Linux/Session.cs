@@ -47,6 +47,7 @@ internal sealed partial class DamageMeter
     {
         SaveHistory();
         SaveRuns();
+        SaveGathering();
         try
         {
             lock (_sync)
@@ -61,6 +62,7 @@ internal sealed partial class DamageMeter
 
     private void AddHarvest(EventCodes code, Dictionary<byte, object> p)
     {
+        UpdateFishing(code, p);
         if (code != EventCodes.HarvestFinished || !p.TryGetValue(0, out var user) || Long(user) != _selfId
             || !p.TryGetValue(4, out var item)) return;
         long amount = 0;
@@ -70,6 +72,8 @@ internal sealed partial class DamageMeter
         if (!_gather.TryGetValue(index, out var total)) _gather[index] = total = new long[2];
         total[0] += amount;
         total[1]++;
+        long Part(byte key) => p.TryGetValue(key, out var v) ? Long(v) : 0;
+        AddGathering(index, Part(5), Part(6), Part(7));
     }
 
     public List<(int Item, long Quantity, long Hits)> Gathered()

@@ -73,6 +73,7 @@ internal sealed class MeterParser(DamageMeter meter) : PhotonParser
             meter.OnRequest((OperationCodes)Convert.ToInt32(value), parameters);
             meter.EconomyRequest((OperationCodes)Convert.ToInt32(value), parameters);
             meter.TradeRequest((OperationCodes)Convert.ToInt32(value), parameters);
+            meter.FishingRequest((OperationCodes)Convert.ToInt32(value), parameters);
         }
     }
 

@@ -40,6 +40,12 @@
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\MobAvatars\*.png" Link="MobAvatars\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\static_chest.png" Link="Icons\static_chest.png" />
     <AvaloniaResource Include="..\StatisticsAnalysisTool\Resources\*_banner.png" Exclude="..\StatisticsAnalysisTool\Resources\faction*.png" Link="Icons\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\bg01.png" Link="Icons\bg01.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe.png" Link="Icons\pickaxe.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_box.png" Link="Icons\pickaxe_box.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_bonus.png" Link="Icons\pickaxe_bonus.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_premium.png" Link="Icons\pickaxe_premium.png" />
+    <AvaloniaResource Include="..\StatisticsAnalysisTool\Assets\pickaxe_repeat.png" Link="Icons\pickaxe_repeat.png" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />

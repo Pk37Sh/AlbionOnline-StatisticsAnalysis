@@ -69,6 +69,7 @@ internal sealed class MeterWindow : Window
     private readonly DungeonPanel _dungeons = new();
     private readonly SearchPanel _itemSearch = new();
     private readonly TradePanel _tradePanel = new();
+    private readonly GatherPanel _gathering = new();
     private readonly MobPanel _mobStats = new();
     private readonly DamageMeter _meter;
     private readonly ComboBox _period = new() { ItemsSource = Periods.Select(p => p.Label).ToArray(), SelectedIndex = 10, Width = 170 };
@@ -137,7 +138,7 @@ internal sealed class MeterWindow : Window
                 Tab("Donjons", _dungeons),
                 Tab("Compteur de dégâts", party, reset, _damage),
                 new TabItem { Header = "Supervision des transactions", Content = _tradePanel },
-                Tab("Récolte", _gather),
+                Tab("Récolte", _gathering),
                 Soon("Fabrication"),
                 Soon("Groupe"),
                 Soon("Guilde"),
@@ -172,7 +173,15 @@ internal sealed class MeterWindow : Window
             Children = { title, state }
         };
         DockPanel.SetDock(header, Dock.Top);
-        Content = new DockPanel { Children = { header, menu } };
+        Content = new Panel
+        {
+            Children =
+            {
+                new Image { Source = Asset("bg01"), Width = 960, Height = 398, Opacity = .2, Stretch = Stretch.UniformToFill,
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false },
+                new DockPanel { Children = { header, menu } }
+            }
+        };
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Refresh();
@@ -193,6 +202,7 @@ internal sealed class MeterWindow : Window
         _dungeons.Update(_meter);
         _itemSearch.Update(_meter);
         _tradePanel.Update(_meter);
+        _gathering.Update(_meter);
         RefreshCards();
 
         _damage.Children.Clear();
