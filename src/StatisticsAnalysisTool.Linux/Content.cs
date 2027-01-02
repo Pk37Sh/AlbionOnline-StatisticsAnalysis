@@ -1,6 +1,8 @@
 using System.Text.Json;
 
 // Reconnaît le type de carte (le « Sommaire » de l'original).
+internal sealed record MapInfo(string Tier, string Zone, string Name, string Type, string Color, string Icon, IReadOnlyList<string> Markers);
+
 internal static class Contents
 {
     public const string Solo = "Donjon Solo", Group = "Donjon Groupe", Avalon = "Donjon Avalonien", Others = "Autres";
@@ -19,6 +21,58 @@ internal static class Contents
 
     private static volatile Dictionary<string, string> _types = new(); // index de carte -> type
     private static volatile Dictionary<string, string> _mapNames = new();
+
+    private static volatile Dictionary<string, string> _files = new(); // contient le palier, ex. _T5_
+    private static volatile Dictionary<string, string[]> _markers = new(); // ressources de la carte
+    public static bool Loaded => _types.Count > 0;
+
+    // Les colonnes de « Historique des cartes » (ClusterInfo dans l'original).
+    public static MapInfo Describe(string cluster, string source, string instance)
+    {
+        var id = cluster.ToUpperInvariant();
+        var type = _types.GetValueOrDefault(cluster, "").ToUpperInvariant();
+        var main = MapName(source) ?? source;
+        var file = _files.GetValueOrDefault(cluster) ?? _files.GetValueOrDefault(source) ?? "";
+        var tier = "?";
+        string[] roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+        for (var i = 0; i < roman.Length; i++)
+            if (file.Contains($"_T{i + 1}_")) tier = roman[i];
+        var markers = _markers.GetValueOrDefault(cluster) ?? [];
+
+        MapInfo Info(string zone, string name, string color = "#323B43", string icon = "map_white_icon", string kind = "") =>
+            new(tier, zone, name, kind, color, icon, markers);
+
+        var instanced = id.Contains("HELLCLUSTER") ? "Hellgate"
+            : id.Contains("RANDOMDUNGEON") ? "Donjon"
+            : id.Contains("CORRUPTEDDUNGEON") ? "Donjon corrompu"
+            : id.Contains("EXPEDITION") ? "Expédition"
+            : id.Contains("MISTSDUNGEON") ? "Knightfall Abbey"
+            : id.Contains("HELLDUNGEON") ? "Profondeurs Abyssales"
+            : id.Contains("DRAGONAREA") ? "Ancient Lands"
+            : null;
+        if (instanced is not null) return Info(instanced, main);
+        if (id.Contains("MISTS") && !id.StartsWith("DNG-MISTS-")) return Info("Mists", main, "#705BCF");
+        if (id.Contains("ISLAND")) return Info("Île", instance, "#1F9E6E");
+        if (id.Contains("HIDEOUT")) return Info("Repaire", instance, "#4B6EA0", "map_blue_icon");
+        if (id.Contains("ARENA")) return Info("Arène", "");
+
+        var shown = MapName(cluster) ?? cluster;
+        if (type.Contains("TUNNEL"))
+        {
+            // Ex. TUNNEL_BLACK_LOW -> TunnelBlackLow, comme dans l'original.
+            var kind = string.Concat(type[type.IndexOf("TUNNEL", StringComparison.Ordinal)..].Split('_', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => part[..1] + part[1..].ToLowerInvariant()));
+            return Info("Routes avaloniennes", shown, "#E9C86D", kind: kind);
+        }
+        if (type.StartsWith("DUNGEON_")) return Info("Donjons statiques", shown);
+        if (type.Contains("SAFEAREA") || type.Contains("PLAYERCITY") || type == "HIDEOUT")
+            return Info("Zone sans risque", shown, "#4B6EA0", "map_blue_icon");
+        if (type.Contains("ISLAND")) return Info("Île", shown, "#1F9E6E");
+        if (type.Contains("YELLOW")) return Info("Zone jaune", shown, "#F2A60D", "map_yellow_icon");
+        if (type.Contains("RED")) return Info("Zone rouge", shown, "#D81320", "map_red_icon");
+        if (type.Contains("BLACK")) return Info("Zone noire", shown, "#323B43", "map_black_icon");
+        return Info("Zone inconnue", shown);
+    }
 
     public static string? MapName(string cluster) => _mapNames.GetValueOrDefault(cluster);
 
@@ -69,16 +123,31 @@ internal static class Contents
             using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(Cache));
             var types = new Dictionary<string, string>();
             var names = new Dictionary<string, string>();
+            var files = new Dictionary<string, string>();
+            var markers = new Dictionary<string, string[]>();
             foreach (var cluster in document.RootElement.GetProperty("world").GetProperty("clusters").GetProperty("cluster").EnumerateArray())
                 if (cluster.TryGetProperty("@id", out var id) && cluster.TryGetProperty("@type", out var type))
                 {
                     types[id.GetString() ?? ""] = type.GetString() ?? "";
                     if (cluster.TryGetProperty("@displayname", out var display)) names[id.GetString() ?? ""] = display.GetString() ?? "";
+                    if (cluster.TryGetProperty("@file", out var file)) files[id.GetString() ?? ""] = file.GetString() ?? "";
+                    if (ResourceMarkers(cluster) is { Length: > 0 } found) markers[id.GetString() ?? ""] = found;
                 }
+            _files = files;
+            _markers = markers;
             _mapNames = names;
             _types = types;
         }
         catch (Exception e) { Console.Error.WriteLine("Liste des cartes indisponible : " + e.Message); }
+    }
+
+    private static string[] ResourceMarkers(JsonElement cluster)
+    {
+        if (!cluster.TryGetProperty("minimapmarkers", out var list) || list.ValueKind != JsonValueKind.Object
+            || !list.TryGetProperty("marker", out var marker)) return [];
+        var items = marker.ValueKind == JsonValueKind.Array ? marker.EnumerateArray().ToArray() : [marker];
+        return items.Select(m => m.TryGetProperty("@type", out var type) ? type.GetString()?.ToLowerInvariant() ?? "" : "")
+            .Where(type => type is "wood" or "stone" or "ore" or "hide" or "fiber").ToArray();
     }
 
     public static bool IsRandomDungeon(string cluster) => cluster.Contains("RANDOMDUNGEON", StringComparison.OrdinalIgnoreCase);
@@ -114,7 +183,7 @@ internal sealed partial class DamageMeter
     private string _cluster = "";
     private int _visitStart; // premier enregistrement du donjon en cours
 
-    public void SetCluster(string cluster)
+    public void SetCluster(string cluster, string instance = "")
     {
         if (cluster.Length == 0) return;
         lock (_sync)
@@ -122,6 +191,7 @@ internal sealed partial class DamageMeter
             // La même carte arrive deux fois (changement de zone puis Join) : une seule visite.
             var previous = _cluster;
             _cluster = cluster;
+            if (cluster != previous) AddMapVisit(cluster, instance);
             if (Contents.IsRandomDungeon(cluster))
             {
                 if (_inRandomDungeon) return;

@@ -83,7 +83,7 @@ internal sealed class MeterParser(DamageMeter meter) : PhotonParser
         var code = (OperationCodes)Convert.ToInt32(value);
         meter.TradeResponse(code, parameters);
         if (code == OperationCodes.Join) meter.OnJoin(parameters);
-        else if (code == OperationCodes.ChangeCluster && parameters.TryGetValue(0, out var cluster)) meter.SetCluster(cluster.ToString() ?? "");
+        else if (code == OperationCodes.ChangeCluster && parameters.TryGetValue(0, out var cluster)) meter.SetCluster(cluster.ToString() ?? "", parameters.TryGetValue(2, out var island) ? island.ToString() ?? "" : "");
     }
 }
 

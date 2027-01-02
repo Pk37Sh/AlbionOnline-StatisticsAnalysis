@@ -48,6 +48,7 @@ internal sealed partial class DamageMeter
         SaveHistory();
         SaveRuns();
         SaveGathering();
+        SaveMapVisits(true);
         try
         {
             lock (_sync)
@@ -74,6 +75,7 @@ internal sealed partial class DamageMeter
         total[1]++;
         long Part(byte key) => p.TryGetValue(key, out var v) ? Long(v) : 0;
         AddGathering(index, Part(5), Part(6), Part(7));
+        AddMapHarvest(index, Part(5) + Part(6) + Part(7));
     }
 
     public List<(int Item, long Quantity, long Hits)> Gathered()

@@ -11,6 +11,8 @@ internal static class ItemNames
     private static volatile Dictionary<string, string> _byUnique = new();
     private static Task? _loading;
 
+    public static bool Loaded => _unique.Count > 0;
+
     public static string Get(string unique) => _byUnique.GetValueOrDefault(unique, unique);
 
     // Le chargement lancé au démarrage, pour que les fiches puissent l'attendre.

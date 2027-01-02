@@ -47,7 +47,13 @@ internal sealed partial class DamageMeter
     private void EndFishing()
     {
         if (_caught)
-            foreach (var (item, quantity) in _wonFish) AddGathering(item, quantity, 0, 0);
+        {
+            foreach (var (item, quantity) in _wonFish)
+            {
+                AddGathering(item, quantity, 0, 0);
+                AddMapHarvest(item, quantity);
+            }
+        }
         _bitten = _caught = false;
         _seenFish.Clear();
         _wonFish.Clear();
