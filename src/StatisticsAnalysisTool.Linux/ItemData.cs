@@ -18,7 +18,16 @@ internal sealed class ItemData
 
     public static readonly string[] Stats = ["@itempower", "@attackdamage", "@attackspeed", "@attackrange", "@hitpointsregenerationbonus"];
 
-    public static async Task<ItemData> LoadAsync()
+    private static Task<ItemData>? _shared;
+
+    // Un seul chargement pour toute l'application (appelé par l'interface) ; recommencé après un échec.
+    public static Task<ItemData> SharedAsync()
+    {
+        if (_shared is null || _shared.IsFaulted) _shared = Task.Run(() => LoadAsync());
+        return _shared;
+    }
+
+    private static async Task<ItemData> LoadAsync()
     {
         Directory.CreateDirectory(Folder);
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };

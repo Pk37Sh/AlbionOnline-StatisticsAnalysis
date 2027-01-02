@@ -8,11 +8,21 @@ internal static class ItemNames
 
     private static volatile Dictionary<int, string> _unique = new();
 
+    private static volatile Dictionary<string, string> _byUnique = new();
+    private static Task? _loading;
+
+    public static string Get(string unique) => _byUnique.GetValueOrDefault(unique, unique);
+
+    // Le chargement lancé au démarrage, pour que les fiches puissent l'attendre.
+    public static Task LoadedAsync() => _loading ?? LoadAsync();
+
     public static string Unique(int index) => _unique.GetValueOrDefault(index, "");
 
     public static string Get(int index) => _names.TryGetValue(index, out var name) ? name : $"Objet n°{index}";
 
-    public static async Task LoadAsync()
+    public static Task LoadAsync() => _loading = ReadAsync();
+
+    private static async Task ReadAsync()
     {
         try
         {
@@ -60,6 +70,7 @@ internal static class ItemNames
             names[index] = name;
         }
         _unique = uniques;
+        _byUnique = uniques.Where(x => x.Value.Length > 0).DistinctBy(x => x.Value).ToDictionary(x => x.Value, x => names[x.Key]);
         return names;
     }
 }

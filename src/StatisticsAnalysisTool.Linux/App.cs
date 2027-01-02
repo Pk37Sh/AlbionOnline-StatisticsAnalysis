@@ -144,7 +144,7 @@ internal sealed class MeterWindow : Window
                 Soon("Guilde"),
                 Soon("Historique de stockage"),
                 Soon("Historique des cartes"),
-                Tab("Information du joueur", CompareTab())
+                Tab("Information du joueur", PlayerPage.Create(() => (_meter.Self, _meter.Server)))
             }
         };
 
@@ -224,47 +224,6 @@ internal sealed class MeterWindow : Window
             foreach (var x in found)
                 _gather.Children.Add(WithIcon(x.Item, Line(false, ItemNames.Get(x.Item), $"{x.Quantity:N0}", $"{x.Hits:N0}")));
         }
-    }
-
-    private Control CompareTab()
-    {
-        var first = new TextBox { Watermark = "Pseudo 1", Text = _meter.Self, Width = 180 };
-        var second = new TextBox { Watermark = "Pseudo 2 (pour comparer)", Width = 200 };
-        var server = new ComboBox { ItemsSource = PlayerApi.Servers, SelectedIndex = 0 };
-        var search = new Button { Content = "Rechercher" };
-        var result = new StackPanel { Spacing = 6 };
-
-        search.Click += async (_, _) =>
-        {
-            var names = new[] { first.Text?.Trim(), second.Text?.Trim() }.OfType<string>().Where(n => n.Length > 0).ToArray();
-            if (names.Length == 0) return;
-            search.IsEnabled = false;
-            result.Children.Clear();
-            result.Children.Add(new TextBlock { Text = "Recherche..." });
-            try
-            {
-                var players = await Task.WhenAll(names.Select(n => PlayerApi.FindAsync(server.SelectedIndex, n)));
-                var looks = await Task.WhenAll(players.Select(p => PlayerApi.LookAsync(server.SelectedIndex, p)));
-                result.Children.Clear();
-                var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-                for (var i = 0; i < players.Length; i++)
-                {
-                    var card = PlayerCard.Create(players[i], looks[i]);
-                    Grid.SetColumn(card, i);
-                    cards.Children.Add(card);
-                }
-                result.Children.Add(cards);
-            }
-            catch (Exception e)
-            {
-                result.Children.Clear();
-                result.Children.Add(new TextBlock { Text = "Erreur : " + e.Message, TextWrapping = TextWrapping.Wrap });
-            }
-            search.IsEnabled = true;
-        };
-
-        var bar = new WrapPanel { Children = { first, second, server, search } };
-        return new StackPanel { Spacing = 10, Children = { bar, result } };
     }
 
     private static Control WithIcon(int item, Grid line)

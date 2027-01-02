@@ -30,7 +30,6 @@ internal sealed partial class SearchPanel
     private DateTime _nextCheck, _goldAt;
     private double _gold;
     private bool _checking;
-    private Task<ItemData>? _data;
 
     private List<PriceAlert> Alerts
     {
@@ -216,8 +215,7 @@ internal sealed partial class SearchPanel
         ItemData data;
         try
         {
-            if (_data is null || _data.IsFaulted) _data = Task.Run(() => ItemData.LoadAsync());
-            data = await _data;
+            data = await ItemData.SharedAsync();
         }
         catch (Exception e)
         {
