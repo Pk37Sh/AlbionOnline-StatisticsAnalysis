@@ -95,6 +95,7 @@ internal sealed partial class DamageMeter
         if (code != EventCodes.OtherGrabbedLoot || (p.TryGetValue(3, out var silver) && silver is true)) return;
         if (!p.TryGetValue(2, out var looter) || !p.TryGetValue(4, out var item)) return;
                 var quantity = p.TryGetValue(5, out var q) ? Long(q) : 1;
+        _lootFrom = Text(p, 1);
         Record(looter.ToString()!, (int)Long(item), quantity, false);
     }
 

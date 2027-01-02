@@ -64,6 +64,7 @@ internal sealed partial class DamageMeter
     private void AddHarvest(EventCodes code, Dictionary<byte, object> p)
     {
         UpdateFishing(code, p);
+        UpdateLootNotes(code, p);
         if (code != EventCodes.HarvestFinished || !p.TryGetValue(0, out var user) || Long(user) != _selfId
             || !p.TryGetValue(4, out var item)) return;
         long amount = 0;

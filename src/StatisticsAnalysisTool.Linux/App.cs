@@ -70,6 +70,7 @@ internal sealed class MeterWindow : Window
     private readonly SearchPanel _itemSearch = new();
     private readonly TradePanel _tradePanel = new();
     private readonly GatherPanel _gathering = new();
+    private readonly LootTrackerPanel _lootTracker = new();
     private readonly MapPanel _mapHistory = new();
     private readonly MobPanel _mobStats = new();
     private readonly DamageMeter _meter;
@@ -135,7 +136,7 @@ internal sealed class MeterWindow : Window
             {
                 Page("Tableau de bord", Dashboard()),
                 new TabItem { Header = "Recherche d'objet", Content = _itemSearch },
-                Tab("Traqueur de butin", clear, _loot),
+                new TabItem { Header = "Traqueur de butin", Content = new ScrollViewer { Content = _lootTracker } },
                 Tab("Donjons", _dungeons),
                 Tab("Compteur de dégâts", party, reset, _damage),
                 new TabItem { Header = "Supervision des transactions", Content = _tradePanel },
@@ -204,6 +205,7 @@ internal sealed class MeterWindow : Window
         _itemSearch.Update(_meter);
         _tradePanel.Update(_meter);
         _gathering.Update(_meter);
+        _lootTracker.Update(_meter);
         _mapHistory.Update(_meter);
         RefreshCards();
 

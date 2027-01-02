@@ -41,6 +41,7 @@ internal sealed partial class DamageMeter
         _history.Add(gain);
         _pending.Add(gain);
         AddToRun(kind, value);
+        NoteGain(kind, value);
     }
 
     private void FlushTime()

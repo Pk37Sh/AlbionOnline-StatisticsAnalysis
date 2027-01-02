@@ -63,6 +63,7 @@ internal sealed partial class DamageMeter
         // Butin pris sur le corps d'un joueur.
         if (_container is { } c && _corpses.ContainsKey(c.ObjectId))
             Log("corpse", _prices.GetValueOrDefault(item.Index) * item.Quantity);
+        _lootFrom = "";
         Record(_self, item.Index, item.Quantity, true);
         if (_container is { } box) RunLoot(box.ObjectId, item.Index, item.Quantity);
     }
@@ -85,6 +86,7 @@ internal sealed partial class DamageMeter
             RunItem(item, quantity);
         }
         _loot[(looter, item)] = _loot.GetValueOrDefault((looter, item)) + quantity;
+        AddNote("loot", looter, _lootFrom, item, quantity, 0);
     }
 
     private void LogLoot(string line) => _lootLog.WriteLine($"{DateTime.Now:HH:mm:ss} {line}");
