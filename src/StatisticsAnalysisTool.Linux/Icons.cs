@@ -9,10 +9,11 @@ internal static class Icons
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "albion-stats", "icons");
 
-    public static Image For(int index)
+    public static Image For(int index) => ForName(ItemNames.Unique(index), 36);
+
+    public static Image ForName(string name, double size)
     {
-        var image = new Image { Width = 36, Height = 36 };
-        var name = ItemNames.Unique(index);
+        var image = new Image { Width = size, Height = size };
         if (name.Length == 0) return image;
         if (!Cache.TryGetValue(name, out var task)) Cache[name] = task = LoadAsync(name);
         _ = ShowAsync(image, task);

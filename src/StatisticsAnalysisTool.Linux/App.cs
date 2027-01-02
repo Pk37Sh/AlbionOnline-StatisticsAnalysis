@@ -244,10 +244,16 @@ internal sealed class MeterWindow : Window
             try
             {
                 var players = await Task.WhenAll(names.Select(n => PlayerApi.FindAsync(server.SelectedIndex, n)));
+                var looks = await Task.WhenAll(players.Select(p => PlayerApi.LookAsync(server.SelectedIndex, p)));
                 result.Children.Clear();
-                result.Children.Add(Line(true, ["", .. names]));
-                foreach (var (label, path) in PlayerApi.Fields)
-                    result.Children.Add(Line(false, [label, .. players.Select(p => PlayerApi.Read(p, path))]));
+                var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+                for (var i = 0; i < players.Length; i++)
+                {
+                    var card = PlayerCard.Create(players[i], looks[i]);
+                    Grid.SetColumn(card, i);
+                    cards.Children.Add(card);
+                }
+                result.Children.Add(cards);
             }
             catch (Exception e)
             {
